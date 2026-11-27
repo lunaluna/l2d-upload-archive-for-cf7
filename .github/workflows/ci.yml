@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        # プラグインのヘッダーの Requires PHP(7.4)と, 新しい版.
-        php: ['7.4', '8.4']
+        # プラグインのヘッダーの Requires PHP(8.3. 依存する Contact Form 7 6.2 系に合わせた)と, 新しい版.
+        php: ['8.3', '8.4']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -43,23 +43,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '7.4'
+          php-version: '8.3'
           coverage: none
       - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
       # 設定は phpcs.xml.dist.
       - run: vendor/bin/phpcs
 
   phpcompatibility:
-    name: PHPCompatibilityWP (PHP 7.4 以降)
+    name: PHPCompatibilityWP (PHP 8.3 以降)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '7.4'
+          php-version: '8.3'
           coverage: none
       - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
-      - run: vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 7.4- --extensions=php --ignore='*/vendor/*' .
+      - run: vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --extensions=php --ignore='*/vendor/*' .
 
   shell:
     name: シェルスクリプトの構文チェック

@@ -5,8 +5,8 @@
  * Description:       Contact Form 7 の添付ファイルを, 直接アクセスできない専用フォルダに保存してメディアに登録します. Flamingo が有効なら, 受信メッセージと紐づけます.
  * Version:           1.0.0
  * Requires at least: 7.1
- * Tested up to:      7.1
- * Requires PHP:      7.4
+ * Tested up to:      7.1.5
+ * Requires PHP:      8.3
  * Requires Plugins:  contact-form-7
  * Author:            lunaluna_dev
  * Author URI:        https://profiles.wordpress.org/lunaluna_dev/

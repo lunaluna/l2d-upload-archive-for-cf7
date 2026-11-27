@@ -4,7 +4,8 @@ Contact Form 7 の添付ファイルを、直接アクセスできない専用�
 
 - バージョン: 1.0.0
 - プラグインのスラッグ: `l2d-upload-archive-for-cf7`
-- 必要なもの: WordPress 7.1 以降、Contact Form 7。Flamingo は任意です
+- 必要なもの: WordPress 7.1 以降、PHP 8.3 以降、Contact Form 7。Flamingo は任意です
+- 動作確認: WordPress 7.1.5
 
 > 開発中です。機能の説明は、実装が進むにつれて書き足します。
 
@@ -17,16 +18,16 @@ PHPCS(WordPress Coding Standards)と PHPCompatibilityWP を Composer の開発�
 ```sh
 composer install
 composer lint                # PHPCS(WordPress)
-vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 7.4- --extensions=php --ignore='*/vendor/*' .
+vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --extensions=php --ignore='*/vendor/*' .
 ```
 
 ### CI(GitHub Actions)
 
 `.github/workflows/ci.yml` が、main への push と PR で次をチェックします。
 
-- PHP の構文チェック(PHP 7.4 と 8.4)
+- PHP の構文チェック(PHP 8.3 と 8.4)
 - PHPCS(WordPress)
-- PHPCompatibilityWP(PHP 7.4 以降)
+- PHPCompatibilityWP(PHP 8.3 以降)
 - シェルスクリプトの構文チェックと、配布用の ZIP を作れるか
 
 ### 自動更新のライブラリ
