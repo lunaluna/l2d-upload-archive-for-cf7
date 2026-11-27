@@ -72,3 +72,4 @@ require_once __DIR__ . '/includes/storage.php';
 require_once __DIR__ . '/includes/submission.php';
 require_once __DIR__ . '/includes/flamingo.php';
 require_once __DIR__ . '/includes/delivery.php';
+require_once __DIR__ . '/includes/admin.php';
