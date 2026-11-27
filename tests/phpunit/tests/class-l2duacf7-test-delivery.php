@@ -1,0 +1,334 @@
+<?php
+/**
+ * Delivery.php のテスト.
+ *
+ * @package L2D_Upload_Archive_For_CF7
+ */
+
+/**
+ * 配信の権限・f の照合・URL の差し替え・権限の無いユーザーからの隠し方を確かめる.
+ */
+class L2DUACF7_Test_Delivery extends L2DUACF7_Test_Base {
+
+	/**
+	 * 管理者の ID.
+	 *
+	 * @var int
+	 */
+	private $admin;
+
+	/**
+	 * 編集者(edit_users を持たない)の ID.
+	 *
+	 * @var int
+	 */
+	private $editor;
+
+	/**
+	 * 各テストの前に, ユーザーを作る.
+	 *
+	 * @return void
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		$this->admin  = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$this->editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+	}
+
+	/**
+	 * このプラグインのメディアを 1 つ作る.
+	 *
+	 * @return int メディアの ID.
+	 */
+	private function store() {
+		return l2duacf7_store_file( $this->make_image( '商品の写真.jpg', 400, 300 ) );
+	}
+
+	/**
+	 * 普通のメディアを 1 つ作る.
+	 *
+	 * @return int メディアの ID.
+	 */
+	private function other() {
+		return self::factory()->attachment->create_object(
+			array(
+				'file'           => '2026/11/other.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+	}
+
+	/**
+	 * URL の f の値(専用フォルダからの相対パス)を返す.
+	 *
+	 * @param string $url 配信の URL.
+	 * @return string f の値.
+	 */
+	private function f_of( $url ) {
+		$query = array();
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+
+		return $query['f'];
+	}
+
+	/**
+	 * 権限のある管理者には, 本体とサイズ別の画像を渡す.
+	 *
+	 * @return void
+	 */
+	public function test_admin_can_get_files() {
+		wp_set_current_user( $this->admin );
+		$id   = $this->store();
+		$meta = wp_get_attachment_metadata( $id );
+
+		$main = l2duacf7_resolve_file_request( $id, $this->f_of( l2duacf7_get_file_url( $id ) ) );
+		$this->assertIsArray( $main );
+		$this->assertSame( get_attached_file( $id ), $main['path'] );
+		$this->assertSame( 'image/jpeg', $main['mime'] );
+		$this->assertSame( 'inline', $main['disposition'] );
+		$this->assertSame( '商品の写真.jpg', $main['filename'] );
+
+		$thumb = l2duacf7_resolve_file_request( $id, $this->f_of( l2duacf7_get_file_url( $id, $meta['sizes']['thumbnail']['file'] ) ) );
+		$this->assertIsArray( $thumb );
+		$this->assertSame( '商品の写真-150x150.jpg', $thumb['filename'] );
+	}
+
+	/**
+	 * ログインしていないとき・編集者には, ファイルがあっても 403 を返す.
+	 *
+	 * @return void
+	 */
+	public function test_forbidden_without_capability() {
+		$id = $this->store();
+		$f  = $this->f_of( l2duacf7_get_file_url( $id ) );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( 403, l2duacf7_resolve_file_request( $id, $f )->get_error_data()['status'] );
+
+		wp_set_current_user( $this->editor );
+		$this->assertSame( 403, l2duacf7_resolve_file_request( $id, $f )->get_error_data()['status'] );
+
+		// 権限がなければ, 無いファイルを指定しても 403(有無を探らせない).
+		$this->assertSame( 403, l2duacf7_resolve_file_request( 999999, 'x.jpg' )->get_error_data()['status'] );
+	}
+
+	/**
+	 * 権限はフィルターで変えられる.
+	 *
+	 * @return void
+	 */
+	public function test_capability_filter() {
+		$id = $this->store();
+		$f  = $this->f_of( l2duacf7_get_file_url( $id ) );
+		wp_set_current_user( $this->editor );
+
+		$filter = static function () {
+			return 'edit_others_posts';
+		};
+		add_filter( 'l2duacf7_capability', $filter );
+		$this->assertIsArray( l2duacf7_resolve_file_request( $id, $f ) );
+		remove_filter( 'l2duacf7_capability', $filter );
+	}
+
+	/**
+	 * 一覧に無い f は, どんな値でも 404 にする.
+	 *
+	 * @return void
+	 */
+	public function test_invalid_f_is_not_found() {
+		wp_set_current_user( $this->admin );
+		$id   = $this->store();
+		$f    = $this->f_of( l2duacf7_get_file_url( $id ) );
+		$name = wp_basename( $f );
+
+		$cases = array(
+			'',
+			$name,                           // フォルダが無い.
+			'2000/01/' . $name,              // 別のフォルダ.
+			'../../../wp-config.php',        // さかのぼり.
+			dirname( $f ) . '/../../' . $f,  // 一覧のパスを含むさかのぼり.
+			'.htaccess',
+			dirname( $f ) . '/other.jpg',
+		);
+
+		foreach ( $cases as $case ) {
+			$result = l2duacf7_resolve_file_request( $id, $case );
+			$this->assertWPError( $result, $case );
+			$this->assertSame( 404, $result->get_error_data()['status'], $case );
+		}
+
+		// このプラグインのものでないメディアも 404.
+		$this->assertSame( 404, l2duacf7_resolve_file_request( $this->other(), '2026/11/other.jpg' )->get_error_data()['status'] );
+	}
+
+	/**
+	 * 元の画像(original_image)も渡せる. 本体と MIME タイプが違ってもよい.
+	 *
+	 * @return void
+	 */
+	public function test_original_image() {
+		wp_set_current_user( $this->admin );
+		$id   = $this->store();
+		$main = get_attached_file( $id );
+
+		// HEIC を JPEG に変換したときの形を作る. 元の画像は同じフォルダの .heic.
+		$original = preg_replace( '/\.jpg$/', '.heic', $main );
+		copy( $main, $original );
+		$meta                   = wp_get_attachment_metadata( $id );
+		$meta['original_image'] = wp_basename( $original );
+		wp_update_attachment_metadata( $id, $meta );
+
+		$result = l2duacf7_resolve_file_request( $id, dirname( $this->f_of( l2duacf7_get_file_url( $id ) ) ) . '/' . wp_basename( $original ) );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( 'image/heic', $result['mime'] );
+		$this->assertSame( '商品の写真.heic', $result['filename'] );
+	}
+
+	/**
+	 * Wp_get_attachment_url() とサイズ別の画像の URL が, 配信の URL になる.
+	 *
+	 * @return void
+	 */
+	public function test_attachment_url_is_replaced() {
+		$id   = $this->store();
+		$meta = wp_get_attachment_metadata( $id );
+
+		$this->assertSame( l2duacf7_get_file_url( $id ), wp_get_attachment_url( $id ) );
+
+		// image_downsize() が, URL の最後のファイル名を置き換えて作る.
+		$this->assertSame(
+			l2duacf7_get_file_url( $id, $meta['sizes']['thumbnail']['file'] ),
+			wp_get_attachment_image_url( $id, 'thumbnail' )
+		);
+		$this->assertSame(
+			l2duacf7_get_file_url( $id, $meta['sizes']['medium']['file'] ),
+			wp_get_attachment_image_url( $id, 'medium' )
+		);
+
+		// ほかのメディアの URL は変えない.
+		$this->assertStringContainsString( '/uploads/2026/11/other.jpg', wp_get_attachment_url( $this->other() ) );
+	}
+
+	/**
+	 * メディアの選択の問い合わせで, 編集者には隠し, 管理者には出す.
+	 *
+	 * @return void
+	 */
+	public function test_ajax_query_hides_from_editor() {
+		$own   = $this->store();
+		$other = $this->other();
+
+		$ids = function () {
+			// コアのフィルターを呼んで確かめる.
+			// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+			$args = apply_filters(
+				'ajax_query_attachments_args',
+				array(
+					'post_type'      => 'attachment',
+					'post_status'    => 'inherit',
+					'posts_per_page' => -1,
+					'fields'         => 'ids',
+				)
+			);
+			// phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+			return ( new WP_Query( $args ) )->posts;
+		};
+
+		wp_set_current_user( $this->editor );
+		$this->assertNotContains( $own, $ids() );
+		$this->assertContains( $other, $ids() );
+
+		wp_set_current_user( $this->admin );
+		$this->assertContains( $own, $ids() );
+	}
+
+	/**
+	 * もとの meta_query がある問い合わせでも, AND でつないで隠す.
+	 *
+	 * @return void
+	 */
+	public function test_ajax_query_keeps_existing_meta_query() {
+		$own = $this->store();
+		update_post_meta( $own, 'flag', '1' );
+		$other = $this->other();
+		update_post_meta( $other, 'flag', '1' );
+
+		wp_set_current_user( $this->editor );
+		// コアのフィルターを呼んで確かめる.
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		$args = apply_filters(
+			'ajax_query_attachments_args',
+			array(
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'fields'      => 'ids',
+				'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- テスト.
+					array(
+						'key'   => 'flag',
+						'value' => '1',
+					),
+				),
+			)
+		);
+		// phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+
+		$this->assertSame( array( $other ), ( new WP_Query( $args ) )->posts );
+	}
+
+	/**
+	 * REST API の一覧と 1 件の取得で, 編集者には隠し, 管理者には出す.
+	 *
+	 * @return void
+	 */
+	public function test_rest_hides_from_editor() {
+		$own   = $this->store();
+		$other = $this->other();
+
+		wp_set_current_user( $this->editor );
+		$list = wp_list_pluck( rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) )->get_data(), 'id' );
+		$this->assertNotContains( $own, $list );
+		$this->assertContains( $other, $list );
+		$this->assertSame( 404, rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media/' . $own ) )->get_status() );
+		$this->assertSame( 404, rest_do_request( new WP_REST_Request( 'DELETE', '/wp/v2/media/' . $own ) )->get_status() );
+		$this->assertNotNull( get_post( $own ) );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( 404, rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media/' . $own ) )->get_status() );
+
+		wp_set_current_user( $this->admin );
+		$list = wp_list_pluck( rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) )->get_data(), 'id' );
+		$this->assertContains( $own, $list );
+		$this->assertSame( 200, rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media/' . $own ) )->get_status() );
+	}
+
+	/**
+	 * 編集者は, このプラグインのメディアを編集・削除できない. ほかのメディアは今までどおり.
+	 *
+	 * @return void
+	 */
+	public function test_editor_cannot_edit_or_delete() {
+		$own   = $this->store();
+		$other = $this->other();
+
+		wp_set_current_user( $this->editor );
+		$this->assertFalse( current_user_can( 'edit_post', $own ) );
+		$this->assertFalse( current_user_can( 'delete_post', $own ) );
+		$this->assertTrue( current_user_can( 'edit_post', $other ) );
+
+		wp_set_current_user( $this->admin );
+		$this->assertTrue( current_user_can( 'edit_post', $own ) );
+		$this->assertTrue( current_user_can( 'delete_post', $own ) );
+	}
+
+	/**
+	 * ログインしていないときも, ログインしているときも, 配信の処理が登録されている.
+	 *
+	 * @return void
+	 */
+	public function test_admin_post_actions() {
+		$this->assertSame( 10, has_action( 'admin_post_l2duacf7_file', 'l2duacf7_handle_file_request' ) );
+		$this->assertSame( 10, has_action( 'admin_post_nopriv_l2duacf7_file', 'l2duacf7_handle_file_request' ) );
+	}
+}
