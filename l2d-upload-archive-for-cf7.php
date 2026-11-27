@@ -70,3 +70,4 @@ unset( $l2duacf7_updater_register );
 
 require_once __DIR__ . '/includes/storage.php';
 require_once __DIR__ . '/includes/submission.php';
+require_once __DIR__ . '/includes/flamingo.php';

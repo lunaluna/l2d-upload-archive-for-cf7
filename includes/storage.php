@@ -94,6 +94,106 @@ function l2duacf7_is_own_attachment( $attachment_id ) {
 }
 
 /**
+ * このプラグインのメディアのファイルを取り出す URL を返す.
+ *
+ * ファイルは直接のアクセスを禁止したフォルダにあるので, PHP(admin-post.php)を通して渡す
+ * (配信は delivery.php). URL は次の形になる.
+ *
+ *     /wp-admin/admin-post.php?action=l2duacf7_file&id=123&f=2026/11/abc.jpg
+ *
+ * f には, 専用フォルダからの相対パスを入れ, 必ず最後に置く. コアの image_downsize() は,
+ * wp_basename( URL )(最後の / より後ろ)をサイズ別のファイル名に置き換えて URL を作るので,
+ * 最後の / の後ろがファイル名になっていれば, サイズ別の URL も正しく作れる.
+ * f にファイル名だけを入れると, 最後の / が wp-admin/ のものになり, URL が壊れる
+ * (WordPress 7.1 の media.php の image_downsize() と formatting.php の wp_basename() で確認).
+ *
+ * 値は英数字・ハイフン・ドット・スラッシュだけなので, エンコードしない.
+ *
+ * @param int    $attachment_id メディアの ID.
+ * @param string $filename      ファイル名(サイズ別の画像など). 空なら本体のファイル.
+ * @return string URL. このプラグインのメディアでなければ空文字.
+ */
+function l2duacf7_get_file_url( $attachment_id, $filename = '' ) {
+	$relative = (string) get_post_meta( (int) $attachment_id, '_wp_attached_file', true );
+
+	if ( ! l2duacf7_is_own_relative_path( $relative ) ) {
+		return '';
+	}
+
+	// 専用フォルダからの相対パスにする. 例えば 2026/11/abc.jpg のような形.
+	$inner = substr( $relative, strlen( L2DUACF7_DIR_NAME ) + 1 );
+	$dir   = dirname( $inner );
+	$name  = '' !== $filename ? wp_basename( $filename ) : wp_basename( $inner );
+
+	return add_query_arg(
+		array(
+			'action' => 'l2duacf7_file',
+			'id'     => (int) $attachment_id,
+			'f'      => ( '.' === $dir ? '' : $dir . '/' ) . $name,
+		),
+		admin_url( 'admin-post.php' )
+	);
+}
+
+/**
+ * このプラグインのメディアの, 指定したサイズの画像の URL を返す.
+ *
+ * コアの image_downsize() を通さず, メタデータから直接作る. 管理画面のサムネイルの表示で使う.
+ * 指定したサイズが無い(小さい画像で作られなかった・画像でない)ときは, 本体の URL を返す.
+ *
+ * @param int    $attachment_id メディアの ID.
+ * @param string $size          サイズ名.
+ * @return array{url: string, width: int, height: int}|null 画像の URL と大きさ. 画像でなければ null.
+ */
+function l2duacf7_get_image_src( $attachment_id, $size = 'thumbnail' ) {
+	$meta = wp_get_attachment_metadata( (int) $attachment_id );
+
+	if ( ! is_array( $meta ) || empty( $meta['width'] ) ) {
+		return null;
+	}
+
+	if ( ! empty( $meta['sizes'][ $size ]['file'] ) ) {
+		return array(
+			'url'    => l2duacf7_get_file_url( $attachment_id, $meta['sizes'][ $size ]['file'] ),
+			'width'  => (int) $meta['sizes'][ $size ]['width'],
+			'height' => (int) $meta['sizes'][ $size ]['height'],
+		);
+	}
+
+	return array(
+		'url'    => l2duacf7_get_file_url( $attachment_id ),
+		'width'  => (int) $meta['width'],
+		'height' => (int) $meta['height'],
+	);
+}
+
+/**
+ * URL が, このプラグインのファイルを取り出す URL なら, メディアの ID を返す.
+ *
+ * 関数 l2duacf7_get_file_url() で作った URL かを, admin-post.php の URL で始まるかと,
+ * action の値で見分ける. ID は, このプラグインのメディアかも確かめる.
+ *
+ * @param mixed $url 調べる値.
+ * @return int メディアの ID. このプラグインの URL でなければ 0.
+ */
+function l2duacf7_parse_file_url( $url ) {
+	if ( ! is_string( $url ) || ! str_starts_with( $url, admin_url( 'admin-post.php' ) . '?' ) ) {
+		return 0;
+	}
+
+	$query = array();
+	wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+
+	if ( empty( $query['action'] ) || 'l2duacf7_file' !== $query['action'] || empty( $query['id'] ) ) {
+		return 0;
+	}
+
+	$attachment_id = absint( $query['id'] );
+
+	return l2duacf7_is_own_attachment( $attachment_id ) ? $attachment_id : 0;
+}
+
+/**
  * ランダムなファイル名を作る.
  *
  * 大文字を混ぜないのは, 大文字と小文字を区別しないファイルシステムでも, 名前が重ならないようにするため.
