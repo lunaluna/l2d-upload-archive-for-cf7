@@ -79,6 +79,25 @@ abstract class L2DUACF7_Test_Base extends WP_UnitTestCase {
 	}
 
 	/**
+	 * テスト用の Contact Form 7 のフォームを作って保存する.
+	 *
+	 * @param string $additional_settings 「その他の設定」の中身.
+	 * @return WPCF7_ContactForm 保存したフォーム.
+	 */
+	protected function make_form( $additional_settings = '' ) {
+		$form = WPCF7_ContactForm::get_template( array( 'title' => 'テストのフォーム' ) );
+		$form->set_properties(
+			array(
+				'form'                => '[file product-photo filetypes:jpg|png] [submit]',
+				'additional_settings' => $additional_settings,
+			)
+		);
+		$form->save();
+
+		return $form;
+	}
+
+	/**
 	 * テスト用のファイルを, 中身を指定して作る.
 	 *
 	 * @param string $name     ファイル名.
