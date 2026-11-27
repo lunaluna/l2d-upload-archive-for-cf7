@@ -1,0 +1,11 @@
+{
+	"core": "https://wordpress.org/wordpress-7.1.5.zip",
+	"phpVersion": "8.3",
+	"port": 8895,
+	"testsPort": 8896,
+	"plugins": [
+		"https://downloads.wordpress.org/plugin/contact-form-7.6.2.4.1.zip",
+		"https://downloads.wordpress.org/plugin/flamingo.2.6.4.zip",
+		"."
+	]
+}

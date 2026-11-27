@@ -48,6 +48,23 @@ git subtree pull --prefix=lib/l2d-updater https://github.com/lunaluna/l2d-wp-git
 
 配布用の ZIP は、手元でも `bash bin/build-zip.sh` で作れます。ZIP に入れないファイルは `.distignore` に書きます。
 
+## テスト
+
+### PHPUnit の統合テスト
+
+`tests/phpunit/` にあります。wp-env(Docker)の tests-cli コンテナに入っている PHPUnit・WordPress のテスト用ライブラリ・Yoast PHPUnit Polyfills を使うので、テストのために `composer install` をする必要はありません。動作確認したのは wp-env 8.4.0 です。
+
+```sh
+wp-env start
+wp-env run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- bash -c 'phpunit -c phpunit.xml.dist'
+```
+
+- 環境は `.wp-env.json` で決めています。WordPress 7.1.5・Contact Form 7 6.2.4.1・Flamingo 2.6.4・PHP 8.3 で、プラグインのヘッダーの `Tested up to` と運用先の版に合わせています。
+- `plugins` は Contact Form 7 → Flamingo → このプラグインの順に並べています。このプラグインはヘッダーの `Requires Plugins` で Contact Form 7 を求めるので、先に並べると wp-env が有効化に失敗します。
+- ポートは、既定の 8888/8889 とぶつからないよう、8895(開発用のサイト)と 8896(テスト用のサイト)にしています。
+- `phpunit` は `bash -c` を通して実行します(兄弟プラグインで、直接 `wp-env run tests-cli phpunit` とすると PATH に見つからないことがあったため)。
+- CI では動かしていません。
+
 ## ライセンス
 
 GPL-2.0-or-later
