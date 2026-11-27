@@ -1,0 +1,52 @@
+# L2D Upload Archive for CF7
+
+Contact Form 7 の添付ファイルを、直接アクセスできない専用フォルダに保存してメディアに登録するプラグインです。Flamingo が有効なら、受信メッセージにファイルの URL を保存し、受信メッセージと紐づけます。
+
+- バージョン: 1.0.0
+- プラグインのスラッグ: `l2d-upload-archive-for-cf7`
+- 必要なもの: WordPress 7.1 以降、Contact Form 7。Flamingo は任意です
+
+> 開発中です。機能の説明は、実装が進むにつれて書き足します。
+
+## 開発
+
+### コーディング規約のチェック
+
+PHPCS(WordPress Coding Standards)と PHPCompatibilityWP を Composer の開発用の依存で入れています。設定は `phpcs.xml.dist` です。`lib/l2d-updater/`(git subtree で取り込んだ自動更新のライブラリ)は対象外です。
+
+```sh
+composer install
+composer lint                # PHPCS(WordPress)
+vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 7.4- --extensions=php --ignore='*/vendor/*' .
+```
+
+### CI(GitHub Actions)
+
+`.github/workflows/ci.yml` が、main への push と PR で次をチェックします。
+
+- PHP の構文チェック(PHP 7.4 と 8.4)
+- PHPCS(WordPress)
+- PHPCompatibilityWP(PHP 7.4 以降)
+- シェルスクリプトの構文チェックと、配布用の ZIP を作れるか
+
+### 自動更新のライブラリ
+
+`lib/l2d-updater/` は [lunaluna/l2d-wp-github-update-lib](https://github.com/lunaluna/l2d-wp-github-update-lib) の `dist-1.3.1` を git subtree で取り込んだものです。直接編集せず、更新するときは次のように取り込みます。
+
+```sh
+git subtree pull --prefix=lib/l2d-updater https://github.com/lunaluna/l2d-wp-github-update-lib.git dist-x.y.z --squash
+```
+
+### リリース
+
+1. プラグインのヘッダーの `Version:` と、この README の「バージョン」を新しいバージョンにする
+2. `CHANGELOG.md` に `## [x.y.z] - 日付` の節を書く(この節がリリースノートになる)
+3. main にマージしてから、**`v` を付けない**タグ(例: `1.0.0`)を push する
+4. `.github/workflows/release.yml` が配布用の ZIP を作り、**下書き(draft)**の GitHub Release を作る
+5. Release に添付された ZIP の中身を確かめてから、`gh release edit <タグ> --draft=false` で公開する
+
+配布用の ZIP は、手元でも `bash bin/build-zip.sh` で作れます。ZIP に入れないファイルは `.distignore` に書きます。
+
+## ライセンス
+
+GPL-2.0-or-later

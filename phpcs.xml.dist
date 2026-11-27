@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<ruleset name="L2D Upload Archive for CF7">
+	<description>L2D Upload Archive for CF7 のコーディング規約.</description>
+
+	<file>.</file>
+	<exclude-pattern>/vendor/*</exclude-pattern>
+	<exclude-pattern>/node_modules/*</exclude-pattern>
+	<!-- git subtree で取り込んだ l2d-updater. 上流で管理しているので, ここでは検査しない. -->
+	<exclude-pattern>/lib/*</exclude-pattern>
+	<!-- 手元のメモ. Git の管理から外している. -->
+	<exclude-pattern>/.md/*</exclude-pattern>
+
+	<arg value="sp"/>
+	<arg name="basepath" value="./"/>
+	<arg name="colors"/>
+	<arg name="extensions" value="php"/>
+	<arg name="parallel" value="8"/>
+
+	<rule ref="WordPress"/>
+
+	<!-- 依存する Contact Form 7(6.2 系)の下限に合わせる. -->
+	<config name="minimum_supported_wp_version" value="7.1"/>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="l2d-upload-archive-for-cf7"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- グローバルな関数・定数・クラス・フックの名前は, この接頭辞で始める. -->
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="l2duacf7"/>
+			</property>
+		</properties>
+	</rule>
+</ruleset>

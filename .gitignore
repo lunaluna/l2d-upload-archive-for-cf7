@@ -1,0 +1,10 @@
+.DS_Store
+.phpunit.result.cache
+# composer install で入る開発用の依存.
+/vendor/
+# bin/build-zip.sh が作る配布用の ZIP.
+/*.zip
+# 手元のレビューなどのメモ. リポジトリには入れない.
+.md/
+# Claude Code の手元の設定. MySQL のソケットのパスなど, このマシン固有の値が入る.
+.claude/settings.local.json
