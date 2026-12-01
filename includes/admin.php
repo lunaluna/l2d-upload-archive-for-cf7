@@ -42,7 +42,9 @@ const L2DUACF7_STORE_FILE_UPLOADS_PLUGIN = 'store-file-uploads-for-contact-form-
  *
  * リクエストの作り方は, コアのサイトヘルスのループバックのチェック(class-wp-site-health.php)に合わせる.
  * - 証明書の検証は https_local_ssl_verify(既定は false)に従う. 開発環境の自己署名の証明書で失敗しないため.
- * - Basic 認証のかかったサイトでは, 今のリクエストの認証情報を付ける.
+ * - Basic 認証のかかったサイトでは, 今のリクエストの認証情報を付ける. ただし, コアと違って,
+ *   確認用のファイルの URL が管理画面と同じオリジンのときだけ付け, リダイレクトも追わない.
+ *   uploads の URL は CDN などの別のオリジンになりうるので, 認証情報を外に送らないため.
  * タイムアウトは wp_remote_get() の既定(5 秒)のまま. 独自の値は決めていない.
  *
  * @return array{status: string, code: int, message: string} 結果.
@@ -76,7 +78,9 @@ function l2duacf7_run_protection_check() {
 	}
 
 	$headers = array( 'Cache-Control' => 'no-cache' );
-	if ( isset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] ) ) {
+	// Basic 認証の情報は, 今のリクエストと同じオリジン(scheme・host・port)の URL にだけ付ける.
+	// CDN や upload_url_path で uploads の URL が別のオリジンになっていると, 認証情報が外に送られてしまうため.
+	if ( isset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] ) && l2duacf7_is_same_origin( $url, admin_url() ) ) {
 		// 認証情報は手を加えずに渡す必要がある. Basic 認証のヘッダーは base64 で作る. どちらもコアのサイトヘルスと同じ.
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 		$headers['Authorization'] = 'Basic ' . base64_encode( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) . ':' . wp_unslash( $_SERVER['PHP_AUTH_PW'] ) );
@@ -85,9 +89,12 @@ function l2duacf7_run_protection_check() {
 	$response = wp_remote_get(
 		$url,
 		array(
-			'headers'   => $headers,
+			'headers'     => $headers,
+			// リダイレクトは追わない. 追うと, 転送先(別のオリジンかもしれない)に認証情報が渡りうるため.
+			// リダイレクトの応答(3xx)は, 下で「判断できない」になる.
+			'redirection' => 0,
 			/** This filter is documented in wp-includes/class-wp-http-streams.php */
-			'sslverify' => apply_filters( 'https_local_ssl_verify', false, $url ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- コアのフィルター.
+			'sslverify'   => apply_filters( 'https_local_ssl_verify', false, $url ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- コアのフィルター.
 		)
 	);
 
@@ -108,7 +115,7 @@ function l2duacf7_run_protection_check() {
 	} elseif ( 403 === $code || 404 === $code ) {
 		$status = 'protected';
 	} else {
-		// 401(Basic 認証が通らない)や, 200 でも中身が違う(別のページにリダイレクトされた)ときは, 判断できない.
+		// 401(Basic 認証が通らない), 3xx(リダイレクト), 200 でも中身が違うときは, 判断できない.
 		$status = 'unknown';
 	}
 
@@ -117,6 +124,33 @@ function l2duacf7_run_protection_check() {
 		'code'    => $code,
 		'message' => '',
 	);
+}
+
+/**
+ * 2 つの URL が同じオリジン(scheme・host・port)かを返す.
+ *
+ * ポートが書かれていなければ, scheme の既定(http は 80, https は 443)とみなす.
+ * scheme と host は, 大文字と小文字を区別しない.
+ *
+ * @param string $url  調べる URL.
+ * @param string $base 比べる URL.
+ * @return bool 同じオリジンなら true. どちらかが URL として読めなければ false.
+ */
+function l2duacf7_is_same_origin( $url, $base ) {
+	$origins = array();
+
+	foreach ( array( $url, $base ) as $value ) {
+		$parts = wp_parse_url( (string) $value );
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+			return false;
+		}
+
+		$scheme    = strtolower( $parts['scheme'] );
+		$port      = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === $scheme ? 443 : 80 );
+		$origins[] = $scheme . '://' . strtolower( $parts['host'] ) . ':' . $port;
+	}
+
+	return $origins[0] === $origins[1];
 }
 
 /**

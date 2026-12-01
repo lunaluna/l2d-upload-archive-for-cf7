@@ -32,6 +32,13 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 	private $requested = array();
 
 	/**
+	 * 要求したときの引数.
+	 *
+	 * @var array[]
+	 */
+	private $requested_args = array();
+
+	/**
 	 * 各テストの前に, HTTP を差し替え, 保存した結果を消す.
 	 *
 	 * @return void
@@ -39,7 +46,8 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 	public function set_up() {
 		parent::set_up();
 
-		$this->requested = array();
+		$this->requested      = array();
+		$this->requested_args = array();
 		add_filter( 'pre_http_request', array( $this, 'fake_http' ), 10, 3 );
 		delete_transient( L2DUACF7_PROTECTION_TRANSIENT );
 	}
@@ -51,6 +59,8 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 	 */
 	public function tear_down() {
 		remove_filter( 'pre_http_request', array( $this, 'fake_http' ), 10 );
+		remove_all_filters( 'upload_dir' );
+		unset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] );
 		parent::tear_down();
 	}
 
@@ -63,7 +73,8 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 	 * @return array|WP_Error 応答.
 	 */
 	public function fake_http( $preempt, $args, $url ) {
-		$this->requested[] = $url;
+		$this->requested[]      = $url;
+		$this->requested_args[] = $args;
 
 		if ( 'error' === $this->fake['mode'] ) {
 			return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
@@ -116,6 +127,7 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 			'403'        => array( 'body', 403, 'Forbidden', 'protected' ),
 			'404'        => array( 'body', 404, 'Not Found', 'protected' ),
 			'401'        => array( 'body', 401, 'Unauthorized', 'unknown' ),
+			'301'        => array( 'body', 301, '', 'unknown' ),
 			'500'        => array( 'body', 500, 'Error', 'unknown' ),
 			'200 で中身が違う' => array( 'body', 200, '<html>login</html>', 'unknown' ),
 			'接続エラー'      => array( 'error', 0, '', 'unknown' ),
@@ -142,6 +154,81 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 
 		$this->assertSame( $expected, l2duacf7_run_protection_check()['status'] );
 		$this->assertSame( array(), glob( l2duacf7_get_base_dir() . '/l2duacf7-check-*' ) );
+	}
+
+	/**
+	 * 同じオリジンなら Basic 認証の情報を付ける. リダイレクトは追わない.
+	 *
+	 * @return void
+	 */
+	public function test_auth_header_for_same_origin() {
+		$_SERVER['PHP_AUTH_USER'] = 'user';
+		$_SERVER['PHP_AUTH_PW']   = 'pass';
+
+		l2duacf7_run_protection_check();
+
+		$this->assertSame( 'Basic ' . base64_encode( 'user:pass' ), $this->requested_args[0]['headers']['Authorization'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- 比べる値を作る.
+		$this->assertSame( 0, $this->requested_args[0]['redirection'] );
+	}
+
+	/**
+	 * Uploads の URL が別のオリジン(CDN など)なら, Basic 認証の情報を付けない.
+	 *
+	 * @dataProvider data_other_origins
+	 *
+	 * @param string $baseurl uploads の URL.
+	 * @return void
+	 */
+	public function test_no_auth_header_for_other_origin( $baseurl ) {
+		$_SERVER['PHP_AUTH_USER'] = 'user';
+		$_SERVER['PHP_AUTH_PW']   = 'pass';
+
+		add_filter(
+			'upload_dir',
+			function ( $uploads ) use ( $baseurl ) {
+				$uploads['baseurl'] = $baseurl;
+				return $uploads;
+			}
+		);
+
+		$this->fake['mode'] = 'body';
+		$this->fake['code'] = 403;
+		l2duacf7_run_protection_check();
+
+		$this->assertStringStartsWith( $baseurl . '/', $this->requested[0] );
+		$this->assertArrayNotHasKey( 'Authorization', $this->requested_args[0]['headers'] );
+		$this->assertSame( 0, $this->requested_args[0]['redirection'] );
+	}
+
+	/**
+	 * 管理画面と違うオリジンの uploads の URL.
+	 *
+	 * @return array[] uploads の URL.
+	 */
+	public function data_other_origins() {
+		$admin = wp_parse_url( admin_url() );
+		$port  = isset( $admin['port'] ) ? ':' . $admin['port'] : '';
+		$other = 'https' === $admin['scheme'] ? 'http' : 'https';
+
+		return array(
+			'別のホスト'     => array( 'https://cdn.example.com/uploads' ),
+			'別のポート'     => array( $admin['scheme'] . '://' . $admin['host'] . ':8443/wp-content/uploads' ),
+			'別の scheme' => array( $other . '://' . $admin['host'] . $port . '/wp-content/uploads' ),
+		);
+	}
+
+	/**
+	 * オリジンの比べ方.
+	 *
+	 * @return void
+	 */
+	public function test_is_same_origin() {
+		$this->assertTrue( l2duacf7_is_same_origin( 'https://Example.com/a', 'https://example.com:443/b' ) );
+		$this->assertTrue( l2duacf7_is_same_origin( 'http://example.com:80/a', 'HTTP://example.com/b' ) );
+		$this->assertFalse( l2duacf7_is_same_origin( 'http://example.com/a', 'https://example.com/b' ) );
+		$this->assertFalse( l2duacf7_is_same_origin( 'https://example.com:8443/a', 'https://example.com/b' ) );
+		$this->assertFalse( l2duacf7_is_same_origin( 'https://a.example.com/a', 'https://example.com/b' ) );
+		$this->assertFalse( l2duacf7_is_same_origin( '/wp-content/uploads', 'https://example.com/b' ) );
 	}
 
 	/**
