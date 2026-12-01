@@ -80,7 +80,7 @@ add_filter( 'l2duacf7_capability', fn() => 'edit_others_posts' );
   - フロント側で見る。添付ページ(`?attachment_id=N`)・埋め込み(`?embed=true`)は 404 にし、フィード・検索・ほかのプラグインが `WP_Query` で作る一覧(サイトマップなど)からも除きます。元のファイル名(人名が入ることもあります)とフォームの名前を見せないためです
 - oEmbed(`/wp-json/oembed/1.0/embed`)では、権限のあるユーザーにも、このプラグインのメディアを無いものとして 404 を返します。埋め込んだ結果は投稿の本文に残り、誰でも見られるためです
 - `get_posts()` のように `suppress_filters` が true の問い合わせは、フロント側の除外を通りません。ほかのプラグインがこの方法でメディアを一覧にする場合は、個別に確かめてください
-- 応答のヘッダーは、`Content-Type`(ファイルの種類)、`X-Content-Type-Options: nosniff`、`Content-Disposition`(画像は `inline`、それ以外は `attachment`)です。ファイル名は、送信者が付けた名前(メディアのタイトル)を `filename*` に UTF-8 で入れ、`filename` には古いクライアント向けに ASCII の英数字だけの名前(日本語だけなら `file.jpg` など)を入れます。`Cache-Control` は、`admin-post.php` が送る `no-store, private` などのままにしています。
+- 応答のヘッダーは、`Content-Type`(ファイルの種類)、`X-Content-Type-Options: nosniff`、`Content-Disposition`(画像は `inline`、それ以外は `attachment`)です。ファイル名は、送信者が付けた名前(メディアのタイトル)を `filename*` に UTF-8 で入れ、`filename` には古いクライアント向けに ASCII の英数字だけの名前を入れます。日本語などの文字を除いたときは、重ならないように末尾にメディアの ID を付けます(例: `見積書.jpg` → `file-123.jpg`、サムネイルは `file-123-150x150.jpg`。`memo.txt` のような ASCII だけの名前はそのまま)。`Cache-Control` は、`admin-post.php` が送る `no-store, private` などのままにしています。
 
 **注意:** 権限のある管理者が、このプラグインのメディアを投稿に挿入すると、公開側では 403 になり画像が表示されません。ファイルが漏れることはありません。
 

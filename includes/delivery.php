@@ -193,12 +193,29 @@ function l2duacf7_download_filename( $attachment_id, $path ) {
  * 古いクライアント向けの代わりの名前で, ヘッダーに ASCII 以外の文字や引用符を入れないためのもの.
  * sanitize_file_name() は日本語を残すので, それだけでは足りない(2026-12-01 に確かめた).
  *
- * @param string $filename ファイル名.
+ * ASCII でない文字(日本語など)を除いたときは, 名前の末尾に -{メディアの ID} を付ける.
+ * 日本語だけの名前はどれも file.jpg に, 一部だけ日本語の名前も別の名前と同じになりうるので,
+ * 区別できるようにするため(2026-12-01 ユーザーの指示. 秒単位の filemtime は, 1 回の送信の
+ * 複数のファイルで同じになりうるので使わない). サイズ別の画像の -150x150 などは, ID のあとに残す.
+ *
+ * @param string $filename      ファイル名(l2duacf7_download_filename() の戻り値).
+ * @param int    $attachment_id メディアの ID. 0 なら付けない.
  * @return string ASCII の英数字・ハイフン・ドット・アンダースコアだけの名前.
  */
-function l2duacf7_ascii_filename( $filename ) {
+function l2duacf7_ascii_filename( $filename, $attachment_id = 0 ) {
 	$ext  = strtolower( (string) preg_replace( '/[^A-Za-z0-9]/', '', pathinfo( $filename, PATHINFO_EXTENSION ) ) );
 	$name = remove_accents( pathinfo( $filename, PATHINFO_FILENAME ) );
+
+	// サイズ別の画像の -幅x高さ を切り分ける. ID はその前に入れる.
+	$suffix = '';
+	if ( preg_match( '/-(\d+x\d+)$/', $name, $matches ) ) {
+		$suffix = '-' . $matches[1];
+		$name   = substr( $name, 0, -strlen( $suffix ) );
+	}
+
+	// remove_accents() で ASCII にできなかった文字が残っていれば, 除くことになる.
+	$lossy = (bool) preg_match( '/[^\x00-\x7F]/', $name );
+
 	// 使えない文字はハイフンにし, 続いたハイフンと前後のハイフン・ドットを除く.
 	$name = trim( (string) preg_replace( '/-+/', '-', (string) preg_replace( '/[^A-Za-z0-9._-]/', '-', $name ) ), '-.' );
 
@@ -206,7 +223,11 @@ function l2duacf7_ascii_filename( $filename ) {
 		$name = 'file';
 	}
 
-	return $name . ( '' !== $ext ? '.' . $ext : '' );
+	if ( $lossy && (int) $attachment_id > 0 ) {
+		$name .= '-' . (int) $attachment_id;
+	}
+
+	return $name . $suffix . ( '' !== $ext ? '.' . $ext : '' );
 }
 
 /**
@@ -251,7 +272,7 @@ function l2duacf7_handle_file_request() {
 		sprintf(
 			'Content-Disposition: %1$s; filename="%2$s"; filename*=UTF-8\'\'%3$s',
 			$resolved['disposition'],
-			l2duacf7_ascii_filename( $resolved['filename'] ),
+			l2duacf7_ascii_filename( $resolved['filename'], $attachment_id ),
 			rawurlencode( $resolved['filename'] )
 		)
 	);

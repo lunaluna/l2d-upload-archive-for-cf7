@@ -117,11 +117,20 @@ class L2DUACF7_Test_Delivery extends L2DUACF7_Test_Base {
 	 * @return void
 	 */
 	public function test_ascii_filename() {
+		// ASCII でない文字を除いたときは, メディアの ID を付ける. サイズは ID のあと.
+		$this->assertSame( 'file-123.jpg', l2duacf7_ascii_filename( '見積書.jpg', 123 ) );
+		$this->assertSame( 'A-123.jpg', l2duacf7_ascii_filename( '見積書 A.jpg', 123 ) );
+		$this->assertSame( 'file-123-150x150.jpg', l2duacf7_ascii_filename( '見積書-150x150.jpg', 123 ) );
+		$this->assertSame( 'A-1-123-150x150.jpg', l2duacf7_ascii_filename( '見積書 "A"; 1-150x150.JPG', 123 ) );
+
+		// ASCII だけ, または remove_accents() で ASCII にできる名前には付けない.
+		$this->assertSame( 'memo.v2.txt', l2duacf7_ascii_filename( 'memo.v2.txt', 123 ) );
+		$this->assertSame( 'cafe.pdf', l2duacf7_ascii_filename( 'café.pdf', 123 ) );
+		$this->assertSame( 'photo-150x150.jpg', l2duacf7_ascii_filename( 'photo-150x150.jpg', 123 ) );
+		$this->assertSame( 'file', l2duacf7_ascii_filename( '"', 123 ) );
+
+		// ID が無ければ付けない.
 		$this->assertSame( 'file.jpg', l2duacf7_ascii_filename( '見積書.jpg' ) );
-		$this->assertSame( 'A-1-150x150.jpg', l2duacf7_ascii_filename( '見積書 "A"; 1-150x150.JPG' ) );
-		$this->assertSame( 'cafe.pdf', l2duacf7_ascii_filename( 'café.pdf' ) );
-		$this->assertSame( 'file', l2duacf7_ascii_filename( '"' ) );
-		$this->assertSame( 'memo.v2.txt', l2duacf7_ascii_filename( 'memo.v2.txt' ) );
 	}
 
 	/**

@@ -163,6 +163,8 @@ function checkFileResponse( name, res, expected ) {
 		disposition.filename !== null && /^[\x20-\x7e]*$/.test( disposition.filename ) && ! disposition.filename.includes( '"' ),
 		JSON.stringify( disposition.filename )
 	);
+	// 日本語などを除いた名前には, メディアの ID が付く(重ならないようにするため).
+	check( `${ name }: filename が期待どおり`, disposition.filename === expected.asciiFilename, `${ JSON.stringify( disposition.filename ) } / 期待 ${ expected.asciiFilename }` );
 	if ( expected.md5 ) {
 		check( `${ name }: 本文がファイルと一致`, res.md5 === expected.md5 && res.length === expected.length, `md5=${ res.md5 }` );
 	}
@@ -212,6 +214,7 @@ async function main() {
 			md5: data.image.main.md5,
 			length: data.image.main.length,
 			filename: `${ imageName }.jpg`,
+			asciiFilename: `l2duacf7-e2e-A-B-1-${ data.image.id }.jpg`,
 		} );
 		checkFileResponse( '管理者・サムネイル', await request( data.image.thumb.url, adminCookie ), {
 			type: 'image/jpeg',
@@ -219,6 +222,7 @@ async function main() {
 			md5: data.image.thumb.md5,
 			length: data.image.thumb.length,
 			filename: `${ imageName }${ data.image.thumb.suffix }.jpg`,
+			asciiFilename: `l2duacf7-e2e-A-B-1-${ data.image.id }${ data.image.thumb.suffix }.jpg`,
 		} );
 		checkFileResponse( '管理者・元の画像', await request( data.image.original.url, adminCookie ), {
 			type: 'image/jpeg',
@@ -226,6 +230,7 @@ async function main() {
 			md5: data.image.original.md5,
 			length: data.image.original.length,
 			filename: `${ imageName }.jpg`,
+			asciiFilename: `l2duacf7-e2e-A-B-1-${ data.image.id }.jpg`,
 		} );
 		checkFileResponse( '管理者・テキスト', await request( data.text.url, adminCookie ), {
 			type: 'text/plain',
@@ -233,6 +238,8 @@ async function main() {
 			md5: data.text.md5,
 			length: data.text.length,
 			filename: '[l2duacf7-e2e] memo.txt',
+			// ASCII だけの名前なので, ID は付かない.
+			asciiFilename: 'l2duacf7-e2e-memo.txt',
 		} );
 
 		// HEAD: ヘッダーは GET と同じで, 本文は無い.
