@@ -87,6 +87,9 @@ jobs:
         run: wp-env start
       - name: PHPUnit
         run: wp-env run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- vendor/bin/phpunit -c phpunit.xml.dist
+      # 配信の実際の HTTP の応答(ステータス・ヘッダー・本文)を, 開発用のサイト(ポート 8895)で確かめる.
+      - name: 配信の HTTP の確認
+        run: node tests/e2e/delivery-http.mjs
 
   shell:
     name: シェルスクリプトの構文チェック

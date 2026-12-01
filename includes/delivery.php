@@ -165,7 +165,12 @@ function l2duacf7_resolve_file_request( $attachment_id, $file ) {
  * @return string ファイル名.
  */
 function l2duacf7_download_filename( $attachment_id, $path ) {
-	$title = pathinfo( (string) get_the_title( $attachment_id ), PATHINFO_FILENAME );
+	// get_the_title() は使わない. 表示用の整形(wptexturize)で, 引用符などが &#8220; のような
+	// 実体参照に変わってしまうため(2026-12-01 に配信の HTTP の確認で見つけた).
+	// 保存したままの値も, unfiltered_html を持たないユーザー(ログインしていないフォームの送信者など)のときは,
+	// kses(title_save_pre)で & が &amp; になっている. ファイル名はヘッダーに入れる文字列で HTML ではないので, 元の文字に戻す.
+	$raw   = html_entity_decode( (string) get_post_field( 'post_title', $attachment_id, 'raw' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	$title = pathinfo( $raw, PATHINFO_FILENAME );
 	$ext   = pathinfo( $path, PATHINFO_EXTENSION );
 
 	if ( '' === $title ) {
@@ -179,6 +184,29 @@ function l2duacf7_download_filename( $attachment_id, $path ) {
 	}
 
 	return $title . $suffix . ( '' !== $ext ? '.' . $ext : '' );
+}
+
+/**
+ * Content-Disposition の filename(引用符で囲む方)に入れる, ASCII だけのファイル名を返す.
+ *
+ * 本当の名前は filename* で UTF-8 のまま渡す(RFC 6266). filename は, filename* を読めない
+ * 古いクライアント向けの代わりの名前で, ヘッダーに ASCII 以外の文字や引用符を入れないためのもの.
+ * sanitize_file_name() は日本語を残すので, それだけでは足りない(2026-12-01 に確かめた).
+ *
+ * @param string $filename ファイル名.
+ * @return string ASCII の英数字・ハイフン・ドット・アンダースコアだけの名前.
+ */
+function l2duacf7_ascii_filename( $filename ) {
+	$ext  = strtolower( (string) preg_replace( '/[^A-Za-z0-9]/', '', pathinfo( $filename, PATHINFO_EXTENSION ) ) );
+	$name = remove_accents( pathinfo( $filename, PATHINFO_FILENAME ) );
+	// 使えない文字はハイフンにし, 続いたハイフンと前後のハイフン・ドットを除く.
+	$name = trim( (string) preg_replace( '/-+/', '-', (string) preg_replace( '/[^A-Za-z0-9._-]/', '-', $name ) ), '-.' );
+
+	if ( '' === $name ) {
+		$name = 'file';
+	}
+
+	return $name . ( '' !== $ext ? '.' . $ext : '' );
 }
 
 /**
@@ -223,7 +251,7 @@ function l2duacf7_handle_file_request() {
 		sprintf(
 			'Content-Disposition: %1$s; filename="%2$s"; filename*=UTF-8\'\'%3$s',
 			$resolved['disposition'],
-			sanitize_file_name( remove_accents( $resolved['filename'] ) ),
+			l2duacf7_ascii_filename( $resolved['filename'] ),
 			rawurlencode( $resolved['filename'] )
 		)
 	);

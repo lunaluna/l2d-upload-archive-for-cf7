@@ -80,7 +80,7 @@ add_filter( 'l2duacf7_capability', fn() => 'edit_others_posts' );
   - フロント側で見る。添付ページ(`?attachment_id=N`)・埋め込み(`?embed=true`)は 404 にし、フィード・検索・ほかのプラグインが `WP_Query` で作る一覧(サイトマップなど)からも除きます。元のファイル名(人名が入ることもあります)とフォームの名前を見せないためです
 - oEmbed(`/wp-json/oembed/1.0/embed`)では、権限のあるユーザーにも、このプラグインのメディアを無いものとして 404 を返します。埋め込んだ結果は投稿の本文に残り、誰でも見られるためです
 - `get_posts()` のように `suppress_filters` が true の問い合わせは、フロント側の除外を通りません。ほかのプラグインがこの方法でメディアを一覧にする場合は、個別に確かめてください
-- 応答のヘッダーは、`Content-Type`(ファイルの種類)、`X-Content-Type-Options: nosniff`、`Content-Disposition`(画像は `inline`、それ以外は `attachment`。ファイル名は送信者が付けた名前)です。`Cache-Control` は、`admin-post.php` が送る `no-store, private` などのままにしています。
+- 応答のヘッダーは、`Content-Type`(ファイルの種類)、`X-Content-Type-Options: nosniff`、`Content-Disposition`(画像は `inline`、それ以外は `attachment`)です。ファイル名は、送信者が付けた名前(メディアのタイトル)を `filename*` に UTF-8 で入れ、`filename` には古いクライアント向けに ASCII の英数字だけの名前(日本語だけなら `file.jpg` など)を入れます。`Cache-Control` は、`admin-post.php` が送る `no-store, private` などのままにしています。
 
 **注意:** 権限のある管理者が、このプラグインのメディアを投稿に挿入すると、公開側では 403 になり画像が表示されません。ファイルが漏れることはありません。
 
@@ -140,6 +140,7 @@ vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --
 - PHPCS(WordPress)
 - PHPCompatibilityWP(PHP 8.3 以降)
 - PHPUnit の統合テスト(wp-env。下の「テスト」)
+- 配信の HTTP の確認(wp-env の開発用のサイト。下の「テスト」)
 - シェルスクリプトの構文チェックと、配布用の ZIP を作れるか
 
 ### 自動更新のライブラリ
@@ -176,6 +177,24 @@ wp-env run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- 
 - `plugins` は Contact Form 7 → Flamingo → このプラグインの順に並べています。このプラグインはヘッダーの `Requires Plugins` で Contact Form 7 を求めるので、先に並べると wp-env が有効化に失敗します。
 - ポートは、既定の 8888/8889 とぶつからないよう、8895(開発用のサイト)と 8896(テスト用のサイト)にしています。
 - CI(`.github/workflows/ci.yml` の `phpunit` ジョブ)でも、同じ `.wp-env.json` と wp-env 10.39.0 で動かします。以前手元で使っていた 8.4.0 は v1 の `docker-compose` コマンドを呼び、GitHub の ubuntu-24.04 のランナー(v2 の `docker compose` しか無い)では起動できません。
+
+### 配信の HTTP の確認
+
+PHPUnit は、渡すファイルを決める関数の戻り値までしか確かめられません。`tests/e2e/delivery-http.mjs` は、wp-env の開発用のサイト(ポート 8895)に実際にリクエストを送り、配信の応答を確かめます。依存はありません(Node 18 以降)。
+
+```sh
+wp-env start
+node tests/e2e/delivery-http.mjs
+```
+
+- `tests/e2e/setup.php`(WP-CLI の `eval-file`)で、確認用のメディア(画像・テキスト)と編集者を作り、終わったら消します。管理者は wp-env の既定の `admin` / `password` を使います。
+- 確かめること:
+  - ステータス: ログインしていない・編集者は 403、管理者は 200
+  - ヘッダー: `Content-Type`・`Content-Length`・`nosniff`・`Cache-Control`(`no-store`・`private`)・`Content-Disposition`。ファイル名には、日本語・引用符・`&`・`;` を含むタイトルを使います
+  - 本文: 本体・サムネイル・元の画像・テキストが、ファイルと一致すること
+  - HEAD は本文なし、POST はクエリ文字列があれば GET と同じ
+  - 404 になるもの: 一覧に無いファイル名、さかのぼるパス、`.htaccess`、ほかのメディアの ID、`f` や `id` が配列、`f` が空。同じ名前のクエリが重なったときは、PHP のとおり後ろの値を使います
+- テキストの `Content-Type` は `text/plain;charset=UTF-8` になります。PHP が `text/*` に文字コードを自動で付けるためです(`default_charset`)。
 
 ## ライセンス
 

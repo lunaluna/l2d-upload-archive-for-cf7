@@ -95,6 +95,36 @@ class L2DUACF7_Test_Delivery extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * ダウンロードのファイル名は, 保存したままのタイトルを使う(引用符を実体参照にしない).
+	 *
+	 * @return void
+	 */
+	public function test_download_filename_uses_raw_title() {
+		$id = $this->store();
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => '見積書 "A" & B.jpg',
+			)
+		);
+
+		$this->assertSame( '見積書 "A" & B.jpg', l2duacf7_download_filename( $id, get_attached_file( $id ) ) );
+	}
+
+	/**
+	 * Content-Disposition の filename に入れる名前は, ASCII だけにする.
+	 *
+	 * @return void
+	 */
+	public function test_ascii_filename() {
+		$this->assertSame( 'file.jpg', l2duacf7_ascii_filename( '見積書.jpg' ) );
+		$this->assertSame( 'A-1-150x150.jpg', l2duacf7_ascii_filename( '見積書 "A"; 1-150x150.JPG' ) );
+		$this->assertSame( 'cafe.pdf', l2duacf7_ascii_filename( 'café.pdf' ) );
+		$this->assertSame( 'file', l2duacf7_ascii_filename( '"' ) );
+		$this->assertSame( 'memo.v2.txt', l2duacf7_ascii_filename( 'memo.v2.txt' ) );
+	}
+
+	/**
 	 * ログインしていないとき・編集者には, ファイルがあっても 403 を返す.
 	 *
 	 * @return void
