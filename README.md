@@ -164,7 +164,7 @@ git subtree pull --prefix=lib/l2d-updater https://github.com/lunaluna/l2d-wp-git
 
 ### PHPUnit の統合テスト
 
-`tests/phpunit/` にあります。wp-env(Docker)の tests-cli コンテナで動かします。WordPress のテスト用ライブラリはコンテナにあるものを、PHPUnit と Yoast PHPUnit Polyfills は Composer の開発用の依存(`vendor/`)を使うので、先に `composer install` が要ります。wp-env 10 系のコンテナには Polyfills が入っていないためです。手元の wp-env 8.4.0 と、CI の 10.39.0 で動作を確認しています。
+`tests/phpunit/` にあります。wp-env(Docker)の tests-cli コンテナで動かします。WordPress のテスト用ライブラリはコンテナにあるものを、PHPUnit と Yoast PHPUnit Polyfills は Composer の開発用の依存(`vendor/`)を使うので、先に `composer install` が要ります。wp-env 10 系のコンテナには Polyfills が入っていないためです。wp-env 10.39.0 で動作を確認しています(手元・CI とも)。
 
 ```sh
 composer install
@@ -175,7 +175,7 @@ wp-env run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- 
 - 環境は `.wp-env.json` で決めています。WordPress 7.1.5・Contact Form 7 6.2.4.1・Flamingo 2.6.4・PHP 8.3 で、プラグインのヘッダーの `Tested up to` と運用先の版に合わせています。
 - `plugins` は Contact Form 7 → Flamingo → このプラグインの順に並べています。このプラグインはヘッダーの `Requires Plugins` で Contact Form 7 を求めるので、先に並べると wp-env が有効化に失敗します。
 - ポートは、既定の 8888/8889 とぶつからないよう、8895(開発用のサイト)と 8896(テスト用のサイト)にしています。
-- CI(`.github/workflows/ci.yml` の `phpunit` ジョブ)でも、同じ `.wp-env.json` で動かします。wp-env は 10.39.0 です。8.4.0 は v1 の `docker-compose` コマンドを呼び、GitHub の ubuntu-24.04 のランナー(v2 の `docker compose` しか無い)では起動できないためです。
+- CI(`.github/workflows/ci.yml` の `phpunit` ジョブ)でも、同じ `.wp-env.json` と wp-env 10.39.0 で動かします。以前手元で使っていた 8.4.0 は v1 の `docker-compose` コマンドを呼び、GitHub の ubuntu-24.04 のランナー(v2 の `docker compose` しか無い)では起動できません。
 
 ## ライセンス
 
