@@ -6,5 +6,7 @@
 /*.zip
 # 手元のレビューなどのメモ. リポジトリには入れない.
 .md/
+# Playwright MCP が作る画面の記録(E2E の作業中にできる).
+.playwright-mcp/
 # Claude Code の手元の設定. MySQL のソケットのパスなど, このマシン固有の値が入る.
 .claude/settings.local.json
