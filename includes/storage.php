@@ -7,6 +7,7 @@
  * .htaccess と, 一覧を見せないための空の index.php を置く.
  *
  * このファイルの関数は, Contact Form 7 にも Flamingo にも依存しない.
+ * 保存の前に, admin.php の直接のアクセスのチェックの結果を見る.
  * いつ保存するか(送信の状態など)は submission.php が決める.
  *
  * @package L2D_Upload_Archive_For_CF7
@@ -247,6 +248,7 @@ function l2duacf7_write_protection_files( $base_dir ) {
  * 保存先のフォルダ(専用フォルダ/YYYY/MM)を用意して, 絶対パスを返す.
  *
  * 専用フォルダの直下に, 直接のアクセスを禁止するファイルも置く.
+ * 直接のアクセスのチェックで「取得できてしまう」と分かっているときは, WP_Error を返す.
  * 年月は, サイトのタイムゾーンの今の日付で決める(コアの wp_upload_dir() と同じ考え方).
  *
  * @return string|WP_Error 保存先のフォルダの絶対パス. 用意できないときは WP_Error.
@@ -267,6 +269,16 @@ function l2duacf7_prepare_target_dir() {
 	// 直接のアクセスを禁止できないまま保存すると, 公開の場所に置くことになる. 置けなければ保存しない.
 	if ( ! l2duacf7_write_protection_files( $base_dir ) ) {
 		return new WP_Error( 'l2duacf7_protection', '.htaccess か index.php を置けません: ' . $base_dir );
+	}
+
+	// .htaccess を置いても, Web サーバーが読まなければ(nginx など)直接取得できてしまう.
+	// 実際に取得できてしまうと分かっているときは, 保存しない(admin.php の直接のアクセスのチェック).
+	// 結果は 1 日保存してあるので, HTTP のリクエストが出るのは, 保存した結果が無いときだけ.
+	// 「確かめられない」(Basic 認証・通信の失敗など)のときは保存する. 止めると, ループバックが
+	// 通らないサーバーでは一切保存されなくなるため(2026-12-01 ユーザーの判断).
+	$check = l2duacf7_get_protection_status();
+	if ( 'exposed' === $check['status'] ) {
+		return new WP_Error( 'l2duacf7_exposed', '専用フォルダに URL で直接アクセスできるので, 保存しません. Web サーバーの設定で拒否してください: ' . $base_dir );
 	}
 
 	return $target_dir;

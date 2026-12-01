@@ -170,6 +170,67 @@ class L2DUACF7_Test_Storage extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * 直接取得できてしまうと分かっているときは, 保存しない.
+	 *
+	 * @return void
+	 */
+	public function test_not_stored_when_exposed() {
+		$this->set_protection_status( 'exposed' );
+
+		$result = l2duacf7_store_file( $this->make_image( 'photo.jpg', 100, 100 ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'l2duacf7_exposed', $result->get_error_code() );
+		$this->assertSame( 0, $this->count_own_files() );
+	}
+
+	/**
+	 * 確かめられないときは, 保存する.
+	 *
+	 * @return void
+	 */
+	public function test_stored_when_unknown() {
+		$this->set_protection_status( 'unknown' );
+
+		$this->assertIsInt( l2duacf7_store_file( $this->make_image( 'photo.jpg', 100, 100 ) ) );
+		$this->assertSame( 1, $this->count_own_files() );
+	}
+
+	/**
+	 * 保存した結果が無ければ, その場で確かめてから保存し, 結果を保存する.
+	 *
+	 * @return void
+	 */
+	public function test_check_runs_when_no_cached_status() {
+		delete_transient( L2DUACF7_PROTECTION_TRANSIENT );
+
+		$requests = 0;
+		$fake     = function () use ( &$requests ) {
+			++$requests;
+			return array(
+				'headers'  => array(),
+				'body'     => 'Forbidden',
+				'response' => array(
+					'code'    => 403,
+					'message' => '',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			);
+		};
+		add_filter( 'pre_http_request', $fake );
+
+		$this->assertIsInt( l2duacf7_store_file( $this->make_image( 'a.jpg', 100, 100 ) ) );
+		$this->assertIsInt( l2duacf7_store_file( $this->make_image( 'b.jpg', 100, 100 ) ) );
+
+		remove_filter( 'pre_http_request', $fake );
+
+		// 2 つ目のファイルでは, 保存した結果を使う.
+		$this->assertSame( 1, $requests );
+		$this->assertSame( 'protected', get_transient( L2DUACF7_PROTECTION_TRANSIENT )['status'] );
+	}
+
+	/**
 	 * 普通にアップロードしたメディアは, このプラグインのものと判定しない.
 	 *
 	 * @return void

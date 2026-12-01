@@ -4,6 +4,7 @@
  *
  * - 専用フォルダへの直接のアクセスが本当に防げているかを, 実際に HTTP で取りに行って確かめる.
  *   結果はサイトヘルスに出し, 防げていなければ管理画面のお知らせでも知らせる.
+ *   防げていないと分かっている間は, storage.php が新しいファイルを保存しない.
  *   .htaccess は Apache でしか効かない. 本番の Web サーバーが nginx などだと, 置いても効かないため.
  * - Store file uploads for Contact Form 7 が有効なら, 二重に保存されるので, 停止を勧める.
  *
@@ -219,7 +220,7 @@ function l2duacf7_site_health_test() {
 		$result['badge']['color'] = 'red';
 		$result['description']    = '<p>' . sprintf(
 			/* translators: %s: フォルダ. */
-			esc_html__( '%s の .htaccess が効いていません(nginx などの Web サーバーでは .htaccess は読まれません). ファイル名はランダムですが, URL を知られると誰でも取得できます. Web サーバーの設定で, このフォルダへのアクセスを拒否してください.', 'l2d-upload-archive-for-cf7' ),
+			esc_html__( '%s の .htaccess が効いていません(nginx などの Web サーバーでは .htaccess は読まれません). ファイル名はランダムですが, URL を知られると誰でも取得できます. そのため, 新しい添付ファイルの保存を止めています(メールの添付はそのまま届きます). Web サーバーの設定で, このフォルダへのアクセスを拒否してください. 拒否したあと, この画面を開き直すと, 保存が再開します.', 'l2d-upload-archive-for-cf7' ),
 			$folder
 		) . '</p><p>' . esc_html__( 'nginx の例:', 'l2d-upload-archive-for-cf7' ) . '</p><pre><code>' . esc_html( 'location ^~ /wp-content/uploads/' . L2DUACF7_DIR_NAME . '/ { deny all; }' ) . '</code></pre>';
 	} elseif ( 'unknown' === $check['status'] ) {
@@ -254,7 +255,7 @@ function l2duacf7_admin_notices() {
 		if ( 'exposed' === $check['status'] ) {
 			printf(
 				'<div class="notice notice-error"><p><strong>[L2D Upload Archive for CF7]</strong> %1$s <a href="%2$s">%3$s</a></p></div>',
-				esc_html__( 'お問い合わせの添付ファイルのフォルダに, URL で直接アクセスできます. Web サーバーの設定で拒否してください.', 'l2d-upload-archive-for-cf7' ),
+				esc_html__( 'お問い合わせの添付ファイルのフォルダに, URL で直接アクセスできるため, 添付ファイルの保存を止めています(メールの添付はそのまま届きます). Web サーバーの設定で拒否してください.', 'l2d-upload-archive-for-cf7' ),
 				esc_url( admin_url( 'site-health.php' ) ),
 				esc_html__( 'サイトヘルスで詳しく見る', 'l2d-upload-archive-for-cf7' )
 			);

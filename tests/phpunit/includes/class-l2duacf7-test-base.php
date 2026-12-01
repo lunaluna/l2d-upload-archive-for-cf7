@@ -27,6 +27,27 @@ abstract class L2DUACF7_Test_Base extends WP_UnitTestCase {
 
 		$this->tmp_dir = trailingslashit( get_temp_dir() ) . 'l2duacf7-tests-' . wp_generate_password( 8, false );
 		wp_mkdir_p( $this->tmp_dir );
+
+		// 保存の前の直接のアクセスのチェックで, HTTP のリクエストを出さないよう, 防げている結果を置いておく.
+		// チェックそのものは admin.php のテストで確かめる.
+		$this->set_protection_status( 'protected' );
+	}
+
+	/**
+	 * 直接のアクセスのチェックの結果を, 保存してある状態にする.
+	 *
+	 * @param string $status 'protected', 'exposed', 'unknown' のどれか.
+	 * @return void
+	 */
+	protected function set_protection_status( $status ) {
+		set_transient(
+			L2DUACF7_PROTECTION_TRANSIENT,
+			array(
+				'status'  => $status,
+				'code'    => 'exposed' === $status ? 200 : 403,
+				'message' => '',
+			)
+		);
 	}
 
 	/**
