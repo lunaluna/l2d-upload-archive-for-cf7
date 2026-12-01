@@ -391,6 +391,40 @@ class L2DUACF7_Test_Delivery extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * ルートの表記(大文字・小文字)を変えても, 権限の無いユーザーには 404, 管理者には 200.
+	 *
+	 * コアはルートを大文字と小文字を区別せずに照合するため(2026-12-01 の再レビューの指摘).
+	 *
+	 * @return void
+	 */
+	public function test_rest_item_guard_ignores_route_case() {
+		$own   = $this->store();
+		$other = $this->other();
+		$forms = array( '/wp/v2/media/%d', '/WP/V2/MEDIA/%d', '/wp/v2/Media/%d', '/Wp/V2/media/%d' );
+
+		foreach ( array( 0, $this->editor ) as $user ) {
+			wp_set_current_user( $user );
+			foreach ( $forms as $form ) {
+				$response = rest_do_request( new WP_REST_Request( 'GET', sprintf( $form, $own ) ) );
+				$this->assertSame( 404, $response->get_status(), sprintf( $form, $own ) . ' / user ' . $user );
+				$this->assertSame( 'rest_post_invalid_id', $response->get_data()['code'] );
+			}
+			$this->assertSame( 404, rest_do_request( new WP_REST_Request( 'POST', sprintf( '/WP/V2/MEDIA/%d/post-process', $own ) ) )->get_status() );
+		}
+
+		// 普通のメディアは, 表記を変えても今までどおり取れる.
+		wp_set_current_user( 0 );
+		$this->assertSame( 200, rest_do_request( new WP_REST_Request( 'GET', sprintf( '/WP/V2/MEDIA/%d', $other ) ) )->get_status() );
+
+		wp_set_current_user( $this->admin );
+		foreach ( $forms as $form ) {
+			$response = rest_do_request( new WP_REST_Request( 'GET', sprintf( $form, $own ) ) );
+			$this->assertSame( 200, $response->get_status(), sprintf( $form, $own ) );
+			$this->assertSame( $own, $response->get_data()['id'] );
+		}
+	}
+
+	/**
 	 * 編集者は, このプラグインのメディアを編集・削除できない. ほかのメディアは今までどおり.
 	 *
 	 * @return void

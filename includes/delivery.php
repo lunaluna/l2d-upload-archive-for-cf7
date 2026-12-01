@@ -403,7 +403,15 @@ add_action( 'pre_get_posts', 'l2duacf7_filter_media_list_query' );
  *
  * REST の読み取りの判定(WP_REST_Posts_Controller::check_read_permission())は,
  * 親の無い inherit の添付を誰でも読めるとして通すので, 権限の判定だけでは隠せない.
- * そこで, コールバックの前にルートを見て止める.
+ * そこで, コールバックの前に止める.
+ *
+ * ルートの文字列(/wp/v2/media/123)では見分けない. コアはルートを大文字と小文字を区別せずに照合する
+ * (WP_REST_Server::match_request_to_handler() の preg_match( '@^' . $route . '$@i' ). WordPress 7.1.5 で確認)ので,
+ * /WP/V2/MEDIA/123 のような表記で通り抜けてしまうため(2026-12-01 の再レビューの指摘. 直す前に wp-env で,
+ * ログインしていない状態の /WP/V2/MEDIA/{ID} が 200 で元のファイル名を返すことを確かめた).
+ * 代わりに, 処理するのがメディアのコントローラー(WP_REST_Attachments_Controller)かと,
+ * コアがルートから取り出した ID(URL のパラメーター id)で判定する. /wp/v2/media/{ID}/post-process などの
+ * 1 件を扱うほかのルートも, 同じコントローラーなので止まる.
  *
  * @param WP_REST_Response|WP_HTTP_Response|WP_Error|mixed $response 応答. 通常は null.
  * @param array                                            $handler  ルートの定義.
@@ -411,11 +419,17 @@ add_action( 'pre_get_posts', 'l2duacf7_filter_media_list_query' );
  * @return WP_REST_Response|WP_HTTP_Response|WP_Error|mixed 応答.
  */
 function l2duacf7_guard_rest_media_item( $response, $handler, $request ) {
-	if ( ! preg_match( '#^/wp/v2/media/(\d+)(?:/|$)#', $request->get_route(), $matches ) ) {
+	$callback = $handler['callback'] ?? null;
+
+	if ( ! is_array( $callback ) || ! ( ( $callback[0] ?? null ) instanceof WP_REST_Attachments_Controller ) ) {
 		return $response;
 	}
 
-	if ( l2duacf7_is_own_attachment( (int) $matches[1] ) && ! l2duacf7_current_user_can_view() ) {
+	// 一覧のルートには URL のパラメーター id が無い(一覧は rest_attachment_query で隠す).
+	$url_params    = $request->get_url_params();
+	$attachment_id = isset( $url_params['id'] ) ? absint( $url_params['id'] ) : 0;
+
+	if ( $attachment_id && l2duacf7_is_own_attachment( $attachment_id ) && ! l2duacf7_current_user_can_view() ) {
 		// コアの「無い ID」と同じエラーにして, あることを知らせない.
 		return new WP_Error( 'rest_post_invalid_id', __( 'Invalid post ID.' ), array( 'status' => 404 ) ); // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- コアの文言と同じにするため.
 	}
