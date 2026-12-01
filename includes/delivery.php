@@ -7,8 +7,7 @@
  * - 権限の無いユーザーには, メディアライブラリ・メディアの選択・REST API に出さず,
  *   編集・削除もさせない.
  *
- * 権限は, 既定で edit_users にしている. Flamingo の受信メッセージを読める権限と同じ
- * (Flamingo の includes/capabilities.php は, 受信メッセージの権限をすべて edit_users に割り当てている).
+ * 権限は, 既定で「Flamingo の受信メッセージの一覧を見られる人」にしている(l2duacf7_capability()).
  *
  * @package L2D_Upload_Archive_For_CF7
  */
@@ -18,18 +17,32 @@ defined( 'ABSPATH' ) || exit;
 /**
  * このプラグインのファイルを見るのに要る権限を返す.
  *
+ * 既定は, 次のとおり.
+ * - Flamingo が有効なら flamingo_edit_inbound_messages(受信メッセージの一覧を見る権限).
+ *   Flamingo の map_meta_cap(includes/capabilities.php の flamingo_map_meta_cap())が,
+ *   フィルター flamingo_map_meta_cap で決めた本当の権限(既定は edit_users)に置き換える.
+ *   サイトの独自プラグインがこのフィルターで編集者にも受信メッセージを開放していれば,
+ *   ファイルも同じ人が見られるようになる. 受信メッセージは読めるのに添付ファイルだけ 403,
+ *   ということが起きないようにするため(2026-12-01 運用先の kenelephant-custom で,
+ *   編集者に publish_pages で開放していることを確かめて変えた).
+ * - Flamingo が無効なら edit_users(Flamingo の既定と同じ).
+ *   Flamingo が無効なときに flamingo_edit_inbound_messages を使うと, 置き換える処理が無いので,
+ *   マルチサイトの特権管理者のほかは誰も持たない権限になってしまうため.
+ *
  * @return string 権限の名前.
  */
 function l2duacf7_capability() {
+	$default = function_exists( 'flamingo_map_meta_cap' ) ? 'flamingo_edit_inbound_messages' : 'edit_users';
+
 	/**
 	 * このプラグインのファイルを見るのに要る権限を絞り込む.
 	 *
-	 * 既定は edit_users(Flamingo の受信メッセージを読める権限と同じ).
 	 * マルチサイトでは edit_users を持つのは特権管理者だけなので, 必要ならここで変える.
 	 *
-	 * @param string $capability 権限の名前.
+	 * @param string $capability 権限の名前. 既定は Flamingo が有効なら flamingo_edit_inbound_messages,
+	 *                           無効なら edit_users.
 	 */
-	return (string) apply_filters( 'l2duacf7_capability', 'edit_users' );
+	return (string) apply_filters( 'l2duacf7_capability', $default );
 }
 
 /**

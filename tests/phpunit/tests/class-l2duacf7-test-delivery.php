@@ -132,6 +132,54 @@ class L2DUACF7_Test_Delivery extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * Flamingo が有効なら, 既定の権限は受信メッセージの一覧を見る権限になる.
+	 *
+	 * @return void
+	 */
+	public function test_default_capability_follows_flamingo() {
+		$this->assertTrue( function_exists( 'flamingo_map_meta_cap' ) );
+		$this->assertSame( 'flamingo_edit_inbound_messages', l2duacf7_capability() );
+
+		// Flamingo の既定(edit_users)のままなら, 管理者は見られて, 編集者は見られない.
+		wp_set_current_user( $this->admin );
+		$this->assertTrue( l2duacf7_current_user_can_view() );
+		wp_set_current_user( $this->editor );
+		$this->assertFalse( l2duacf7_current_user_can_view() );
+	}
+
+	/**
+	 * サイトが Flamingo の受信メッセージを編集者に開放していれば, 編集者もファイルを見られる.
+	 *
+	 * 運用先の kenelephant-custom(inc/flamingo-editor-access.php)と同じ差し替えで確かめる.
+	 *
+	 * @return void
+	 */
+	public function test_editor_can_view_when_flamingo_is_opened() {
+		$id = $this->store();
+		$f  = $this->f_of( l2duacf7_get_file_url( $id ) );
+
+		$open = static function ( $meta_caps ) {
+			foreach ( array( 'flamingo_edit_inbound_messages', 'flamingo_edit_inbound_message' ) as $cap ) {
+				$meta_caps[ $cap ] = 'publish_pages';
+			}
+			return $meta_caps;
+		};
+		add_filter( 'flamingo_map_meta_cap', $open ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Flamingo のフィルター.
+
+		wp_set_current_user( $this->editor );
+		$this->assertTrue( l2duacf7_current_user_can_view() );
+		$this->assertIsArray( l2duacf7_resolve_file_request( $id, $f ) );
+		$this->assertTrue( current_user_can( 'edit_post', $id ) );
+
+		// 投稿者は publish_pages を持たないので, 見られないまま.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertFalse( l2duacf7_current_user_can_view() );
+		$this->assertSame( 403, l2duacf7_resolve_file_request( $id, $f )->get_error_data()['status'] );
+
+		remove_filter( 'flamingo_map_meta_cap', $open ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Flamingo のフィルター.
+	}
+
+	/**
 	 * 一覧に無い f は, どんな値でも 404 にする.
 	 *
 	 * @return void
