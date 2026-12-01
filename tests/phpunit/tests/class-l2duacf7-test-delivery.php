@@ -323,6 +323,83 @@ class L2DUACF7_Test_Delivery extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * 添付ページは, 権限の無いユーザーには 404 になる. 普通のメディアの添付ページは, そのまま表示される.
+	 *
+	 * @return void
+	 */
+	public function test_attachment_page_is_not_found_without_capability() {
+		update_option( 'wp_attachment_pages_enabled', 1 );
+		$own   = $this->store();
+		$other = $this->other();
+
+		foreach ( array( 0, $this->editor ) as $user ) {
+			wp_set_current_user( $user );
+
+			$this->go_to( add_query_arg( 'attachment_id', $own, home_url( '/' ) ) );
+			$this->assertQueryTrue( 'is_404' );
+
+			$this->go_to( add_query_arg( 'attachment_id', $other, home_url( '/' ) ) );
+			$this->assertTrue( is_attachment() );
+		}
+
+		wp_set_current_user( $this->admin );
+		$this->go_to( add_query_arg( 'attachment_id', $own, home_url( '/' ) ) );
+		$this->assertTrue( is_attachment() );
+	}
+
+	/**
+	 * フロント側の WP_Query の結果から, 権限の無いユーザーには除く. 管理画面では除かない.
+	 *
+	 * @return void
+	 */
+	public function test_front_query_hides_from_visitor() {
+		$own   = $this->store();
+		$other = $this->other();
+		$ids   = static function () {
+			$query = new WP_Query(
+				array(
+					'post_type'   => 'attachment',
+					'post_status' => 'inherit',
+					'fields'      => 'all',
+				)
+			);
+			return wp_list_pluck( $query->posts, 'ID' );
+		};
+
+		wp_set_current_user( 0 );
+		$this->assertNotContains( $own, $ids() );
+		$this->assertContains( $other, $ids() );
+
+		wp_set_current_user( $this->admin );
+		$this->assertContains( $own, $ids() );
+
+		// 管理画面では, この処理は何もしない(メディアの一覧は個別のフィルターで隠す).
+		wp_set_current_user( 0 );
+		set_current_screen( 'upload' );
+		$this->assertContains( $own, $ids() );
+		set_current_screen( 'front' );
+	}
+
+	/**
+	 * OEmbed では, 権限にかかわらず, このプラグインのメディアを無いものとして 404 にする.
+	 *
+	 * @return void
+	 */
+	public function test_oembed_is_not_found() {
+		update_option( 'wp_attachment_pages_enabled', 1 );
+		$own   = $this->store();
+		$other = $this->other();
+
+		wp_set_current_user( $this->admin );
+		$this->assertFalse( get_oembed_response_data_for_url( get_permalink( $own ), array() ) );
+		$this->assertIsObject( get_oembed_response_data_for_url( get_permalink( $other ), array() ) );
+
+		$request = new WP_REST_Request( 'GET', '/oembed/1.0/embed' );
+		$request->set_param( 'url', get_permalink( $own ) );
+		$this->assertSame( 404, rest_do_request( $request )->get_status() );
+	}
+
+	/**
 	 * ログインしていないときも, ログインしているときも, 配信の処理が登録されている.
 	 *
 	 * @return void

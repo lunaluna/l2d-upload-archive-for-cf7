@@ -363,6 +363,59 @@ function l2duacf7_guard_rest_media_item( $response, $handler, $request ) {
 add_filter( 'rest_request_before_callbacks', 'l2duacf7_guard_rest_media_item', 10, 3 );
 
 /**
+ * フロント側の問い合わせの結果から, 権限の無いユーザーには, このプラグインのメディアを取り除く.
+ *
+ * 添付ページ(?attachment_id=N)が有効なサイトでは, このプラグインのメディアのページが誰にでも表示され,
+ * タイトル(送信者が付けた元のファイル名)と説明(フォーム名・送信日時)が見えてしまう.
+ * 2026-12-01 に wp-env で, ログインしていない状態の ?attachment_id=N が 200 で,
+ * 元のファイル名とフォーム名を表示することを確かめた.
+ *
+ * テンプレートを読む前(template_redirect)に 404 にする方法は使わない. WP_Query::set_404() は is_feed を
+ * 残すので, 添付ページのコメントのフィードなどでは, そのままフィードが出てしまうため.
+ * 結果から取り除けば, 添付ページ・埋め込み(?embed=true)・フィードは, 投稿が無いものとして 404 になり,
+ * ほかのプラグインが WP_Query で作る一覧(サイトマップなど)にも出なくなる.
+ *
+ * - 管理画面(is_admin())は対象外. メディアの一覧などは, 上の個別のフィルターで隠している.
+ * - suppress_filters が true の問い合わせ(get_posts() や get_children() など)は, the_posts を通らない.
+ *   受信メッセージの削除の連動(flamingo.php の get_children())に影響させないためにも, そのままにする.
+ * - 件数(found_posts)は減らさない. 一覧のページ送りの数が 1 つずれることがあるが, 中身は漏れない.
+ *
+ * @param WP_Post[]|int[] $posts 結果の投稿.
+ * @return WP_Post[]|int[] 結果の投稿.
+ */
+function l2duacf7_filter_front_posts( $posts ) {
+	if ( is_admin() || empty( $posts ) || ! is_array( $posts ) || l2duacf7_current_user_can_view() ) {
+		return $posts;
+	}
+
+	$filtered = array_filter(
+		$posts,
+		static function ( $post ) {
+			$post_id = $post instanceof WP_Post ? $post->ID : (int) $post;
+			return ! l2duacf7_is_own_attachment( $post_id );
+		}
+	);
+
+	return count( $filtered ) === count( $posts ) ? $posts : array_values( $filtered );
+}
+add_filter( 'the_posts', 'l2duacf7_filter_front_posts' );
+
+/**
+ * OEmbed(/wp-json/oembed/1.0/embed と, サイトの中での埋め込み)で, このプラグインのメディアを無いものとして扱う.
+ *
+ * OEmbed の応答は, 添付ページの URL からタイトル(元のファイル名)を返す. 投稿の ID を 0 にすると,
+ * コアは 404(oembed_invalid_url)を返す(WordPress 7.1 の class-wp-oembed-controller.php と embed.php で確認).
+ * 権限のあるユーザーでも 0 にする. 埋め込みの結果は投稿の本文に残り, 誰でも見られるため.
+ *
+ * @param int $post_id 投稿の ID.
+ * @return int 投稿の ID.
+ */
+function l2duacf7_filter_oembed_post_id( $post_id ) {
+	return l2duacf7_is_own_attachment( (int) $post_id ) ? 0 : $post_id;
+}
+add_filter( 'oembed_request_post_id', 'l2duacf7_filter_oembed_post_id' );
+
+/**
  * 権限の無いユーザーには, このプラグインのメディアを編集・削除・閲覧させない.
  *
  * メディアの編集画面(post.php)や一覧の操作から, 説明(フォーム名・送信日時)を見たり,
