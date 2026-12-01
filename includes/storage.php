@@ -245,6 +245,23 @@ function l2duacf7_write_protection_files( $base_dir ) {
 }
 
 /**
+ * 直接のアクセスを防げていると確かめられたときだけ保存するかを返す.
+ *
+ * @return bool true なら, 「確かめられない」ときも保存しない.
+ */
+function l2duacf7_require_protection() {
+	/**
+	 * 直接のアクセスのチェックで「防げている」と確かめられたときだけ, 添付ファイルを保存するかを絞り込む.
+	 *
+	 * 既定は false(「確かめられない」ときも保存する). true にすると, Basic 認証のかかったサイトや,
+	 * サイト自身への HTTP が通らないサーバーでは保存されなくなる.
+	 *
+	 * @param bool $require true なら, 防げていると確かめられたときだけ保存する.
+	 */
+	return (bool) apply_filters( 'l2duacf7_require_protection', false );
+}
+
+/**
  * 保存先のフォルダ(専用フォルダ/YYYY/MM)を用意して, 絶対パスを返す.
  *
  * 専用フォルダの直下に, 直接のアクセスを禁止するファイルも置く.
@@ -274,11 +291,17 @@ function l2duacf7_prepare_target_dir() {
 	// .htaccess を置いても, Web サーバーが読まなければ(nginx など)直接取得できてしまう.
 	// 実際に取得できてしまうと分かっているときは, 保存しない(admin.php の直接のアクセスのチェック).
 	// 結果は 1 日保存してあるので, HTTP のリクエストが出るのは, 保存した結果が無いときだけ.
-	// 「確かめられない」(Basic 認証・通信の失敗など)のときは保存する. 止めると, ループバックが
-	// 通らないサーバーでは一切保存されなくなるため(2026-12-01 ユーザーの判断).
+	// 「確かめられない」(Basic 認証・通信の失敗など)のときは, 既定では保存する. 止めると, ループバックが
+	// 通らないサーバーでは一切保存されなくなるため(2026-12-01 ユーザーの判断). その代わり, 管理画面で常に
+	// 警告を出す(admin.php). フィルター l2duacf7_require_protection を true にしたサイトでは,
+	// 「防げている」と確かめられたときだけ保存する(2026-12-01 の再レビューの指摘 2 への対応).
 	$check = l2duacf7_get_protection_status();
 	if ( 'exposed' === $check['status'] ) {
 		return new WP_Error( 'l2duacf7_exposed', '専用フォルダに URL で直接アクセスできるので, 保存しません. Web サーバーの設定で拒否してください: ' . $base_dir );
+	}
+
+	if ( 'protected' !== $check['status'] && l2duacf7_require_protection() ) {
+		return new WP_Error( 'l2duacf7_unverified', '専用フォルダへの直接のアクセスを防げているか確かめられないので, 保存しません(l2duacf7_require_protection が true): ' . $base_dir );
 	}
 
 	return $target_dir;

@@ -233,6 +233,10 @@ function l2duacf7_site_health_test() {
 			$folder,
 			(int) $check['code'],
 			esc_html( (string) $check['message'] )
+		) . '</p><p>' . (
+			l2duacf7_require_protection()
+				? esc_html__( 'フィルター l2duacf7_require_protection が true なので, 確かめられるまで添付ファイルの保存を止めています.', 'l2d-upload-archive-for-cf7' )
+				: esc_html__( 'この状態でも添付ファイルは保存しています. 確かめられるまで保存を止めたいときは, フィルター l2duacf7_require_protection で true を返してください.', 'l2d-upload-archive-for-cf7' )
 		) . '</p>';
 	}
 
@@ -243,7 +247,8 @@ function l2duacf7_site_health_test() {
  * 管理画面のお知らせを出す.
  *
  * - 直接のアクセスができてしまうとき: ファイルを見られるユーザーに, エラーとして出す.
- *   保存した結果を使い, 無ければ取り直す(1 日に 1 回ほど HTTP のリクエストが出る).
+ * - 確かめられないとき: ファイルを見られるユーザーに, 警告として出す.
+ *   どちらも保存した結果を使い, 無ければ取り直す(1 日に 1 回ほど HTTP のリクエストが出る).
  * - Store file uploads for Contact Form 7 が有効なとき: プラグインを有効化できるユーザーに, 停止を勧める.
  *
  * @return void
@@ -256,6 +261,18 @@ function l2duacf7_admin_notices() {
 			printf(
 				'<div class="notice notice-error"><p><strong>[L2D Upload Archive for CF7]</strong> %1$s <a href="%2$s">%3$s</a></p></div>',
 				esc_html__( 'お問い合わせの添付ファイルのフォルダに, URL で直接アクセスできるため, 添付ファイルの保存を止めています(メールの添付はそのまま届きます). Web サーバーの設定で拒否してください.', 'l2d-upload-archive-for-cf7' ),
+				esc_url( admin_url( 'site-health.php' ) ),
+				esc_html__( 'サイトヘルスで詳しく見る', 'l2d-upload-archive-for-cf7' )
+			);
+		} elseif ( 'unknown' === $check['status'] ) {
+			// 確かめられないときも, 実際には取得できてしまうかもしれないので, 常に知らせる(再レビューの指摘 2).
+			printf(
+				'<div class="notice notice-warning"><p><strong>[L2D Upload Archive for CF7]</strong> %1$s <a href="%2$s">%3$s</a></p></div>',
+				esc_html(
+					l2duacf7_require_protection()
+						? __( 'お問い合わせの添付ファイルのフォルダに, URL で直接アクセスできないことを確かめられないため, 添付ファイルの保存を止めています(メールの添付はそのまま届きます). ブラウザで直接の URL が拒否されることを確かめてください.', 'l2d-upload-archive-for-cf7' )
+						: __( 'お問い合わせの添付ファイルのフォルダに, URL で直接アクセスできないことを確かめられませんでした. 添付ファイルは保存しています. ブラウザで直接の URL が拒否されることを確かめてください.', 'l2d-upload-archive-for-cf7' )
+				),
 				esc_url( admin_url( 'site-health.php' ) ),
 				esc_html__( 'サイトヘルスで詳しく見る', 'l2d-upload-archive-for-cf7' )
 			);

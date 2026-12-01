@@ -271,6 +271,34 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * 確かめられないときも, ファイルを見られるユーザーに警告を出す.
+	 *
+	 * @return void
+	 */
+	public function test_notice_for_unknown() {
+		$this->fake = array(
+			'mode' => 'body',
+			'code' => 401,
+			'body' => '',
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$notices = $this->notices();
+		$this->assertStringContainsString( 'notice-warning', $notices );
+		$this->assertStringContainsString( '確かめられませんでした', $notices );
+		$this->assertStringContainsString( '保存しています', $notices );
+
+		// 厳しくしたサイトでは, 保存を止めていると知らせる.
+		add_filter( 'l2duacf7_require_protection', '__return_true' );
+		$this->assertStringContainsString( '保存を止めています', $this->notices() );
+		remove_filter( 'l2duacf7_require_protection', '__return_true' );
+
+		// ファイルを見られないユーザーには出さない.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertStringNotContainsString( 'L2D', $this->notices() );
+	}
+
+	/**
 	 * 取れてしまうときは, 管理者にだけエラーのお知らせを出す.
 	 *
 	 * @return void

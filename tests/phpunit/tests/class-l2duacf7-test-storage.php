@@ -197,6 +197,29 @@ class L2DUACF7_Test_Storage extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * L2duacf7_require_protection が true なら, 確かめられないときは保存せず, 防げているときは保存する.
+	 *
+	 * @return void
+	 */
+	public function test_require_protection_filter() {
+		add_filter( 'l2duacf7_require_protection', '__return_true' );
+
+		$this->set_protection_status( 'unknown' );
+		$result = l2duacf7_store_file( $this->make_image( 'a.jpg', 100, 100 ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'l2duacf7_unverified', $result->get_error_code() );
+		$this->assertSame( 0, $this->count_own_files() );
+
+		$this->set_protection_status( 'exposed' );
+		$this->assertSame( 'l2duacf7_exposed', l2duacf7_store_file( $this->make_image( 'b.jpg', 100, 100 ) )->get_error_code() );
+
+		$this->set_protection_status( 'protected' );
+		$this->assertIsInt( l2duacf7_store_file( $this->make_image( 'c.jpg', 100, 100 ) ) );
+
+		remove_filter( 'l2duacf7_require_protection', '__return_true' );
+	}
+
+	/**
 	 * 保存した結果が無ければ, その場で確かめてから保存し, 結果を保存する.
 	 *
 	 * @return void
