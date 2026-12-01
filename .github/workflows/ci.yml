@@ -1,0 +1,109 @@
+name: CI
+
+# PHP のチェック. main への push と PR で動く.
+#
+# Actions はコミットの SHA で固定し, バージョンをコメントに書く
+# (l2d-disable-random-content-redirect の CI と同じ SHA).
+#
+# PHPUnit(tests/phpunit)は, wp-env(Docker)で動かす. 環境(WordPress・Contact Form 7・
+# Flamingo・PHP の版)は, 手元と同じ .wp-env.json で決まる.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: PHP の構文チェック (PHP ${{ matrix.php }})
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        # プラグインのヘッダーの Requires PHP(8.3. 依存する Contact Form 7 6.2 系に合わせた)と, 新しい版.
+        php: ['8.3', '8.4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: php -l
+        run: |
+          # vendor など依存物は対象外. 1 つでも失敗したら止める.
+          find . -name '*.php' -not -path './vendor/*' -not -path './.git/*' -print0 \
+            | xargs -0 -n1 php -l
+
+  phpcs:
+    name: PHPCS (WordPress)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+      # 設定は phpcs.xml.dist.
+      - run: vendor/bin/phpcs
+
+  phpcompatibility:
+    name: PHPCompatibilityWP (PHP 8.3 以降)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+      - run: vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --extensions=php --ignore='*/vendor/*' .
+
+  phpunit:
+    name: PHPUnit (wp-env)
+    runs-on: ubuntu-24.04
+    # 権限・保存の条件・削除の連動の回帰を, PR ごとに確かめる(レビューの指摘 3).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # PHPUnit と Polyfills は vendor/ から使う(wp-env のコンテナにプラグインのフォルダごとマウントされる).
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+      # setup-node の SHA は l2d-scroll-image-sequence の CI と同じ(2026-12-01 時点の最新 v7.1.0 を gh api で確認).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      # wp-env は 10.39.0 に固定する(手元も mise で同じ版). 以前の 8.4.0 は v1 の docker-compose コマンドを呼ぶが,
+      # ubuntu-24.04 のランナーには v2 の docker compose しか無く, 起動に失敗した
+      # (2026-12-01. spawn docker-compose ENOENT). 10.39.0 は, l2d-wp-github-update-lib の
+      # core-compat の action が同じランナーで使い, 2026-11-19 に PHPUnit の成功を確かめた版.
+      - name: wp-env のインストール
+        run: npm install -g --no-fund @wordpress/env@10.39.0
+      - name: wp-env の起動
+        run: wp-env start
+      - name: PHPUnit
+        run: wp-env run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- vendor/bin/phpunit -c phpunit.xml.dist
+      # 配信の実際の HTTP の応答(ステータス・ヘッダー・本文)を, 開発用のサイト(ポート 8895)で確かめる.
+      - name: 配信の HTTP の確認
+        run: node tests/e2e/delivery-http.mjs
+
+  shell:
+    name: シェルスクリプトの構文チェック
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: bash -n
+        run: |
+          for f in bin/*.sh; do
+            echo "bash -n $f"
+            bash -n "$f"
+          done
+      - name: 配布用 ZIP を作れるか
+        run: |
+          # リポジトリ名がスラッグになるので, そのままのディレクトリ名で実行する.
+          bash bin/build-zip.sh
+          unzip -Z1 ./*.zip
