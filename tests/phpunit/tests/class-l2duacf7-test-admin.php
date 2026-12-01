@@ -60,6 +60,7 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 	public function tear_down() {
 		remove_filter( 'pre_http_request', array( $this, 'fake_http' ), 10 );
 		remove_all_filters( 'upload_dir' );
+		remove_filter( 'admin_url', array( $this, 'to_https' ) );
 		unset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] );
 		parent::tear_down();
 	}
@@ -157,18 +158,84 @@ class L2DUACF7_Test_Admin extends L2DUACF7_Test_Base {
 	}
 
 	/**
-	 * 同じオリジンなら Basic 認証の情報を付ける. リダイレクトは追わない.
+	 * 同じオリジンの https なら Basic 認証の情報を付け, 証明書を必ず検証する. リダイレクトは追わない.
+	 *
+	 * 証明書を検証しない設定(https_local_ssl_verify の既定の false)でも, 認証情報を付けるときは検証する.
 	 *
 	 * @return void
 	 */
-	public function test_auth_header_for_same_origin() {
+	public function test_auth_header_for_same_origin_https() {
+		$_SERVER['PHP_AUTH_USER'] = 'user';
+		$_SERVER['PHP_AUTH_PW']   = 'pass';
+		$this->use_https();
+
+		l2duacf7_run_protection_check();
+
+		$this->assertStringStartsWith( 'https://', $this->requested[0] );
+		$this->assertSame( 'Basic ' . base64_encode( 'user:pass' ), $this->requested_args[0]['headers']['Authorization'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- 比べる値を作る.
+		$this->assertTrue( $this->requested_args[0]['sslverify'] );
+		$this->assertSame( 0, $this->requested_args[0]['redirection'] );
+	}
+
+	/**
+	 * 同じオリジンでも http なら, Basic 認証の情報を付けない. 証明書の設定はコアの既定に従う.
+	 *
+	 * @return void
+	 */
+	public function test_no_auth_header_for_same_origin_http() {
 		$_SERVER['PHP_AUTH_USER'] = 'user';
 		$_SERVER['PHP_AUTH_PW']   = 'pass';
 
 		l2duacf7_run_protection_check();
 
-		$this->assertSame( 'Basic ' . base64_encode( 'user:pass' ), $this->requested_args[0]['headers']['Authorization'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- 比べる値を作る.
-		$this->assertSame( 0, $this->requested_args[0]['redirection'] );
+		$this->assertStringStartsWith( 'http://', $this->requested[0] );
+		$this->assertTrue( l2duacf7_is_same_origin( $this->requested[0], admin_url() ) );
+		$this->assertArrayNotHasKey( 'Authorization', $this->requested_args[0]['headers'] );
+		$this->assertFalse( $this->requested_args[0]['sslverify'] );
+	}
+
+	/**
+	 * 認証情報が無いときは, https でも証明書の設定はコアの既定(https_local_ssl_verify)に従う.
+	 *
+	 * @return void
+	 */
+	public function test_sslverify_follows_core_without_auth() {
+		$this->use_https();
+
+		l2duacf7_run_protection_check();
+		$this->assertArrayNotHasKey( 'Authorization', $this->requested_args[0]['headers'] );
+		$this->assertFalse( $this->requested_args[0]['sslverify'] );
+
+		add_filter( 'https_local_ssl_verify', '__return_true' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- コアのフィルター.
+		l2duacf7_run_protection_check();
+		$this->assertTrue( $this->requested_args[1]['sslverify'] );
+		remove_filter( 'https_local_ssl_verify', '__return_true' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- コアのフィルター.
+	}
+
+	/**
+	 * 管理画面と uploads の URL を https にする. 外すのは tear_down().
+	 *
+	 * @return void
+	 */
+	private function use_https() {
+		add_filter( 'admin_url', array( $this, 'to_https' ) );
+		add_filter(
+			'upload_dir',
+			function ( $uploads ) {
+				$uploads['baseurl'] = $this->to_https( $uploads['baseurl'] );
+				return $uploads;
+			}
+		);
+	}
+
+	/**
+	 * URL を https にする.
+	 *
+	 * @param string $url URL.
+	 * @return string https の URL.
+	 */
+	public function to_https( $url ) {
+		return set_url_scheme( $url, 'https' );
 	}
 
 	/**

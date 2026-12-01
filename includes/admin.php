@@ -42,10 +42,11 @@ const L2DUACF7_STORE_FILE_UPLOADS_PLUGIN = 'store-file-uploads-for-contact-form-
  * 確かめたら, 置いたファイルは消す.
  *
  * リクエストの作り方は, コアのサイトヘルスのループバックのチェック(class-wp-site-health.php)に合わせる.
- * - 証明書の検証は https_local_ssl_verify(既定は false)に従う. 開発環境の自己署名の証明書で失敗しないため.
+ * - 証明書の検証は, 認証情報を付けないときは https_local_ssl_verify(既定は false)に従う.
+ *   開発環境の自己署名の証明書で失敗しないため. 認証情報を付けるときは必ず検証する.
  * - Basic 認証のかかったサイトでは, 今のリクエストの認証情報を付ける. ただし, コアと違って,
- *   確認用のファイルの URL が管理画面と同じオリジンのときだけ付け, リダイレクトも追わない.
- *   uploads の URL は CDN などの別のオリジンになりうるので, 認証情報を外に送らないため.
+ *   確認用のファイルの URL が管理画面と同じオリジンの https で, 証明書を検証するときだけ付け, リダイレクトも追わない.
+ *   uploads の URL は CDN などの別のオリジンになりうるので, 認証情報を外にも, 経路の途中にも渡さないため.
  * タイムアウトは wp_remote_get() の既定(5 秒)のまま. 独自の値は決めていない.
  *
  * @return array{status: string, code: int, message: string} 結果.
@@ -79,9 +80,17 @@ function l2duacf7_run_protection_check() {
 	}
 
 	$headers = array( 'Cache-Control' => 'no-cache' );
-	// Basic 認証の情報は, 今のリクエストと同じオリジン(scheme・host・port)の URL にだけ付ける.
-	// CDN や upload_url_path で uploads の URL が別のオリジンになっていると, 認証情報が外に送られてしまうため.
-	if ( isset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] ) && l2duacf7_is_same_origin( $url, admin_url() ) ) {
+	// Basic 認証の情報は, 次の両方を満たすときだけ付ける.
+	// - 今のリクエストと同じオリジン(scheme・host・port)の URL. CDN や upload_url_path で uploads の URL が
+	// 別のオリジンになっていると, 認証情報が外に送られてしまうため.
+	// - https の URL で, 証明書を必ず検証する(下の sslverify). http や, 検証しない https では,
+	// 経路の途中で認証情報を読まれうるため(2026-12-01 の再レビューの指摘 3).
+	// 付けないときに Basic 認証のかかったサイトだと 401 になり, 「確かめられない」になる(管理画面で警告が出る).
+	$send_auth = isset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] )
+		&& 'https' === strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) )
+		&& l2duacf7_is_same_origin( $url, admin_url() );
+
+	if ( $send_auth ) {
 		// 認証情報は手を加えずに渡す必要がある. Basic 認証のヘッダーは base64 で作る. どちらもコアのサイトヘルスと同じ.
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 		$headers['Authorization'] = 'Basic ' . base64_encode( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) . ':' . wp_unslash( $_SERVER['PHP_AUTH_PW'] ) );
@@ -94,8 +103,10 @@ function l2duacf7_run_protection_check() {
 			// リダイレクトは追わない. 追うと, 転送先(別のオリジンかもしれない)に認証情報が渡りうるため.
 			// リダイレクトの応答(3xx)は, 下で「判断できない」になる.
 			'redirection' => 0,
+			// 認証情報を付けるときは, 証明書を必ず検証する(自己署名の証明書なら接続に失敗し, 「確かめられない」になる).
+			// 付けないときは, コアのループバックと同じく https_local_ssl_verify(既定は false)に従う.
 			/** This filter is documented in wp-includes/class-wp-http-streams.php */
-			'sslverify'   => apply_filters( 'https_local_ssl_verify', false, $url ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- コアのフィルター.
+			'sslverify'   => $send_auth ? true : apply_filters( 'https_local_ssl_verify', false, $url ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- コアのフィルター.
 		)
 	);
 

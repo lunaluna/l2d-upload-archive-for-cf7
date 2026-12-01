@@ -210,10 +210,21 @@ class L2DUACF7_Test_Delivery extends L2DUACF7_Test_Base {
 		$this->assertIsArray( l2duacf7_resolve_file_request( $id, $f ) );
 		$this->assertTrue( current_user_can( 'edit_post', $id ) );
 
-		// 投稿者は publish_pages を持たないので, 見られないまま.
+		// REST の 1 件の取得も, ルートの表記にかかわらず取れる(運用先の kenelephant と同じ状態).
+		foreach ( array( '/wp/v2/media/%d', '/WP/V2/MEDIA/%d' ) as $form ) {
+			$response = rest_do_request( new WP_REST_Request( 'GET', sprintf( $form, $id ) ) );
+			$this->assertSame( 200, $response->get_status(), sprintf( $form, $id ) );
+			$this->assertSame( $id, $response->get_data()['id'] );
+		}
+		$this->assertContains( $id, wp_list_pluck( rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) )->get_data(), 'id' ) );
+
+		// 投稿者は publish_pages を持たないので, 見られないまま. REST も 404.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 		$this->assertFalse( l2duacf7_current_user_can_view() );
 		$this->assertSame( 403, l2duacf7_resolve_file_request( $id, $f )->get_error_data()['status'] );
+		foreach ( array( '/wp/v2/media/%d', '/WP/V2/MEDIA/%d' ) as $form ) {
+			$this->assertSame( 404, rest_do_request( new WP_REST_Request( 'GET', sprintf( $form, $id ) ) )->get_status(), sprintf( $form, $id ) );
+		}
 
 		remove_filter( 'flamingo_map_meta_cap', $open ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Flamingo のフィルター.
 	}
