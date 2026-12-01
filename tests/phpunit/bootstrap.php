@@ -2,10 +2,11 @@
 /**
  * PHPUnit の起動処理.
  *
- * テストは wp-env の tests-cli コンテナで動かす前提(.wp-env.json).
- * コンテナには PHPUnit 9.6, WordPress のテスト用ライブラリ(環境変数 WP_TESTS_DIR),
- * Yoast PHPUnit Polyfills(~/.composer/vendor の下)が入っているので,
- * このリポジトリに Composer の依存を足さずに動く.
+ * テストは wp-env の tests-cli コンテナで, vendor/bin/phpunit で動かす前提(.wp-env.json).
+ * WordPress のテスト用ライブラリは, コンテナにあるもの(環境変数 WP_TESTS_DIR)を使う.
+ * PHPUnit と Yoast PHPUnit Polyfills は, Composer の開発用の依存(vendor/)で入れる.
+ * wp-env 10 系のコンテナには, 8.4.0 と違って Polyfills が入っていないため
+ * (2026-12-01 の CI で, ~/.composer/vendor/yoast/phpunit-polyfills が見つからずに失敗した).
  *
  * @package L2D_Upload_Archive_For_CF7
  */
@@ -23,11 +24,11 @@ if ( ! file_exists( $l2duacf7_tests_dir . '/includes/functions.php' ) ) {
 }
 
 // WordPress のテストの起動処理は Polyfills の場所を求めるので, 先に定数で渡す.
-// 環境変数で指定されていればそれを使い, 無ければ wp-env のコンテナでの場所を使う.
+// 環境変数で指定されていればそれを使い, 無ければこのリポジトリの vendor/ の下を使う.
 if ( ! defined( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH' ) ) {
 	$l2duacf7_polyfills = getenv( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH' );
 	if ( ! $l2duacf7_polyfills ) {
-		$l2duacf7_polyfills = getenv( 'HOME' ) . '/.composer/vendor/yoast/phpunit-polyfills';
+		$l2duacf7_polyfills = dirname( __DIR__, 2 ) . '/vendor/yoast/phpunit-polyfills';
 	}
 	// 定数の名前はコアのテスト用ライブラリ(includes/bootstrap.php)が決めているので, 接頭辞を付けられない.
 	define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', $l2duacf7_polyfills ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
