@@ -95,6 +95,56 @@ class L2DUACF7_Test_Submission extends L2DUACF7_Test_Base {
 	}
 
 	/**
+	 * WP Multibyte Patch のように sanitize_file_name() が日本語の名前を MD5 に変えても,
+	 * メディアのタイトルは送信者が付けた名前になる.
+	 *
+	 * CF7 の wp_unique_filename() と同じく, wpcf7_upload_file_name を通したあとに
+	 * sanitize_file_name() で一時ファイルの名前を決めて, その名前のファイルを渡す.
+	 *
+	 * @return void
+	 */
+	public function test_title_survives_multibyte_rename() {
+		$md5 = static function ( $name ) {
+			$ext = pathinfo( $name, PATHINFO_EXTENSION );
+			$raw = pathinfo( $name, PATHINFO_FILENAME );
+			return preg_match( '/[^\x00-\x7F]/', $raw ) ? md5( $raw ) . '.' . $ext : $name;
+		};
+		add_filter( 'sanitize_file_name', $md5 );
+
+		// CF7 の includes/file.php と同じ順番: フィルター → sanitize_file_name().
+		$original = apply_filters( 'wpcf7_upload_file_name', '商品の写真.jpg', '商品の写真.jpg', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- CF7 のフィルター.
+		$tmp_name = sanitize_file_name( $original );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}\.jpg$/', $tmp_name );
+
+		$stored = l2duacf7_process_submission(
+			$this->make_form(),
+			array( 'status' => 'mail_sent' ),
+			array( 'product-photo' => array( $this->make_image( $tmp_name, 50, 50 ) ) ),
+			false
+		);
+
+		remove_filter( 'sanitize_file_name', $md5 );
+
+		$this->assertSame( '商品の写真.jpg', get_the_title( $stored['product-photo'][0] ) );
+	}
+
+	/**
+	 * 対応が無いファイル(フィルターを通っていない)は, ファイルの名前をタイトルにする.
+	 *
+	 * @return void
+	 */
+	public function test_title_falls_back_to_file_name() {
+		$stored = l2duacf7_process_submission(
+			$this->make_form(),
+			array( 'status' => 'mail_sent' ),
+			array( 'product-photo' => array( $this->make_image( 'not-remembered.jpg', 50, 50 ) ) ),
+			false
+		);
+
+		$this->assertSame( 'not-remembered.jpg', get_the_title( $stored['product-photo'][0] ) );
+	}
+
+	/**
 	 * 欄が複数・ファイルが複数でも, 欄ごとにすべて保存する.
 	 *
 	 * @return void

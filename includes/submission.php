@@ -108,8 +108,9 @@ function l2duacf7_process_submission( $contact_form, $result, $uploaded_files, $
 			$attachment_id = l2duacf7_store_file(
 				$path,
 				array(
-					'form_title' => $contact_form->title(),
-					'form_id'    => $contact_form->id(),
+					'form_title'    => $contact_form->title(),
+					'form_id'       => $contact_form->id(),
+					'original_name' => l2duacf7_upload_names()[ wp_basename( $path ) ] ?? '',
 				)
 			);
 
@@ -124,6 +125,48 @@ function l2duacf7_process_submission( $contact_form, $result, $uploaded_files, $
 
 	return $stored;
 }
+
+/**
+ * 一時フォルダでのファイル名 => 送信者が付けた名前 の対応を, このリクエストの間だけ持っておく.
+ *
+ * @param string|null $stored_name   一時フォルダでのファイル名. null なら読むだけ.
+ * @param string      $original_name 送信者が付けた名前.
+ * @return array<string, string> 一時フォルダでのファイル名 => 送信者が付けた名前.
+ */
+function l2duacf7_upload_names( $stored_name = null, $original_name = '' ) {
+	static $names = array();
+
+	if ( null !== $stored_name ) {
+		$names[ $stored_name ] = $original_name;
+	}
+
+	return $names;
+}
+
+/**
+ * Contact Form 7 が一時フォルダに移す前のファイル名を覚えておく.
+ *
+ * Contact Form 7 は, 一時フォルダに移すときに wp_unique_filename() を通し, その中で
+ * sanitize_file_name() が呼ばれる. WP Multibyte Patch が有効だと, このフィルターで日本語を含む名前が
+ * MD5(例: e9f0ad2cd0e86b8ea98b4a9ed2361a61.jpg)に変わり, 元の名前が分からなくなる
+ * (2026-12-01 に運用先の E2E で見つけた. CF7 6.2.4.1 の includes/file.php, WP Multibyte Patch の
+ * sanitize_file_name()).
+ *
+ * wpcf7_upload_file_name は sanitize_file_name() の前に呼ばれ, CF7 が危険な文字を除いたあとの
+ * 名前を受け取る. ここで sanitize_file_name() を通したあとの名前を計算し, 対応を覚えておく.
+ * 一時フォルダは送信ごとにランダムなので, 同じ名前のファイルがほかにあって -1 が付くことは,
+ * 同じ欄に同じ名前の複数のファイルを付けたときだけ. そのときは, 対応が見つからず一時フォルダの名前のままになる.
+ *
+ * @param string $filename CF7 が危険な文字を除いたあとの名前.
+ * @return string 変えずに返す.
+ */
+function l2duacf7_remember_upload_name( $filename ) {
+	l2duacf7_upload_names( sanitize_file_name( $filename ), (string) $filename );
+
+	return $filename;
+}
+// ほかのプラグインが名前を変えたあとの値を覚えるため, 遅い優先度にする.
+add_filter( 'wpcf7_upload_file_name', 'l2duacf7_remember_upload_name', 99 );
 
 /**
  * このリクエストで保存したメディアの ID を, 欄ごとに持っておく.

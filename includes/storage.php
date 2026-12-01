@@ -327,6 +327,8 @@ function l2duacf7_filter_image_sizes( $sizes ) {
  *     @type int    $parent     親の投稿の ID. 既定は 0.
  *     @type string $form_title フォームの名前. メディアの説明に書く.
  *     @type int    $form_id    フォームの ID. メディアの説明に書く.
+ *     @type string $original_name 送信者が付けた名前. メディアのタイトルにする. 空ならコピー元のファイル名.
+ *                                 WP Multibyte Patch などで一時ファイルの名前が変わっているときに渡す(submission.php).
  * }
  * @return int|WP_Error メディアの ID. 保存できないときは WP_Error.
  */
@@ -334,9 +336,10 @@ function l2duacf7_store_file( $source, $context = array() ) {
 	$context = wp_parse_args(
 		$context,
 		array(
-			'parent'     => 0,
-			'form_title' => '',
-			'form_id'    => 0,
+			'parent'        => 0,
+			'form_title'    => '',
+			'form_id'       => 0,
+			'original_name' => '',
 		)
 	);
 
@@ -344,10 +347,13 @@ function l2duacf7_store_file( $source, $context = array() ) {
 		return new WP_Error( 'l2duacf7_missing', 'ファイルがありません: ' . $source );
 	}
 
-	$original_name = wp_basename( $source );
+	$source_name = wp_basename( $source );
+	// タイトルにする名前. 送信者が付けた名前が分かればそれを使う.
+	$original_name = '' !== (string) $context['original_name'] ? wp_basename( (string) $context['original_name'] ) : $source_name;
 
+	// ファイルの種類は, 実際のファイル(コピー元)の名前と中身で確かめる.
 	// 拡張子は, 中身から直した値(proper_filename)が返ったときもその拡張子になる.
-	$filetype = wp_check_filetype_and_ext( $source, $original_name );
+	$filetype = wp_check_filetype_and_ext( $source, $source_name );
 	if ( empty( $filetype['ext'] ) || empty( $filetype['type'] ) ) {
 		return new WP_Error( 'l2duacf7_filetype', '保存できない種類のファイルです: ' . $original_name );
 	}
