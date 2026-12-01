@@ -139,6 +139,7 @@ vendor/bin/phpcs --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --
 - PHP の構文チェック(PHP 8.3 と 8.4)
 - PHPCS(WordPress)
 - PHPCompatibilityWP(PHP 8.3 以降)
+- PHPUnit の統合テスト(wp-env。下の「テスト」)
 - シェルスクリプトの構文チェックと、配布用の ZIP を作れるか
 
 ### 自動更新のライブラリ
@@ -174,7 +175,7 @@ wp-env run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- 
 - `plugins` は Contact Form 7 → Flamingo → このプラグインの順に並べています。このプラグインはヘッダーの `Requires Plugins` で Contact Form 7 を求めるので、先に並べると wp-env が有効化に失敗します。
 - ポートは、既定の 8888/8889 とぶつからないよう、8895(開発用のサイト)と 8896(テスト用のサイト)にしています。
 - `phpunit` は `bash -c` を通して実行します(兄弟プラグインで、直接 `wp-env run tests-cli phpunit` とすると PATH に見つからないことがあったため)。
-- CI では動かしていません。
+- CI(`.github/workflows/ci.yml` の `phpunit` ジョブ)でも、同じ `.wp-env.json` と wp-env 8.4.0 で動かします。
 
 ## ライセンス
 
