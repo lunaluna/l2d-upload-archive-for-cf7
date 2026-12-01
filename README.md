@@ -6,8 +6,7 @@ Contact Form 7 の添付ファイルを、直接アクセスできない専用�
 - プラグインのスラッグ: `l2d-upload-archive-for-cf7`
 - 必要なもの: WordPress 7.1 以降、PHP 8.3 以降、Contact Form 7。Flamingo は任意です
 - 動作確認: WordPress 7.1.5
-
-> 開発中です。機能の説明は、実装が進むにつれて書き足します。
+- 変更履歴: [CHANGELOG.md](CHANGELOG.md)
 
 ## 保存のしかた
 
