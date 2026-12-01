@@ -71,12 +71,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      # wp-env は, 手元で動作確認した 8.4.0 に固定する(README の「テスト」).
-      # ubuntu-24.04 のランナーには Docker が入っている.
+      # wp-env は 10.39.0 に固定する. 手元の 8.4.0 は v1 の docker-compose コマンドを呼ぶが,
+      # ubuntu-24.04 のランナーには v2 の docker compose しか無く, 起動に失敗した
+      # (2026-12-01. spawn docker-compose ENOENT). 10.39.0 は, l2d-wp-github-update-lib の
+      # core-compat の action が同じランナーで使い, 2026-11-19 に PHPUnit の成功を確かめた版.
+      - name: wp-env のインストール
+        run: npm install -g --no-fund @wordpress/env@10.39.0
       - name: wp-env の起動
-        run: npx --yes @wordpress/env@8.4.0 start
+        run: wp-env start
       - name: PHPUnit
-        run: npx --yes @wordpress/env@8.4.0 run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- bash -c 'phpunit -c phpunit.xml.dist'
+        run: wp-env run tests-cli --env-cwd=wp-content/plugins/l2d-upload-archive-for-cf7 -- bash -c 'phpunit -c phpunit.xml.dist'
 
   shell:
     name: シェルスクリプトの構文チェック
